@@ -1,4 +1,6 @@
+using System;
 using Core.Board;
+using Core.Combat;
 using Core.Setup;
 using TMPro;
 using UnityEngine;
@@ -22,11 +24,23 @@ namespace Presentation.Map
         private static readonly Color SelectedOutlineColor = new(1f, 0.92f, 0.45f, 1f);
         private static readonly Color TargetOutlineColor = new(0.45f, 0.95f, 1f, 1f);
 
-        private static readonly Color ChurchTint = new(1f, 0.88f, 0.35f, 1f);
-        private static readonly Color PresenceTint = new(0.45f, 0.85f, 1f, 1f);
-        private static readonly Color UndercoverCellTint = new(0.25f, 0.75f, 0.35f, 0.55f);
-        private static readonly Color OpenRebellionTint = new(0.95f, 0.25f, 0.2f, 1f);
-        private static readonly Color TradingPostTint = new(0.35f, 0.72f, 0.95f, 1f);
+        private static readonly Color PresenceTint = new(0.55f, 0.88f, 1f, 1f);
+        private static readonly Color OpenRebellionTint = new(1f, 0.45f, 0.2f, 1f);
+
+        // Distance between unit chips, in province-local units.
+        private const float ChipSpacing = 0.24f;
+
+        /// <summary>
+        /// One owner + unit type group: a ring in the owner's colour, a white type icon and the unit count.
+        /// </summary>
+        [Serializable]
+        private struct UnitChip
+        {
+            public Transform Root;
+            public SpriteRenderer Ring;
+            public SpriteRenderer Icon;
+            public TextMeshPro Count;
+        }
 
         [SerializeField] private int _provinceId;
         [SerializeField] private string _displayName;
@@ -52,6 +66,18 @@ namespace Presentation.Map
         [SerializeField] private bool _hasStartingPresence;
         [SerializeField] private int _startingRebellionUnits;
 
+        [Header("Units, buildings and tokens")]
+        [SerializeField] private UnitChip[] _unitChips;
+        [SerializeField] private Sprite _soldierIcon;
+        [SerializeField] private Sprite _missionaryIcon;
+        [SerializeField] private Sprite _traderIcon;
+        [SerializeField] private Sprite _undercoverCellSprite;
+        [SerializeField] private Sprite _openRebellionSprite;
+
+        private int[] _groupOwners;
+        private UnitType[] _groupTypes;
+        private int[] _groupCounts;
+
         private SpriteRenderer _renderer;
         private Vector3 _baseScale;
         private Color _ownerColor;
@@ -63,6 +89,11 @@ namespace Presentation.Map
         {
             _renderer = GetComponent<SpriteRenderer>();
             _baseScale = transform.localScale;
+
+            int chips = _unitChips?.Length ?? 0;
+            _groupOwners = new int[chips];
+            _groupTypes = new UnitType[chips];
+            _groupCounts = new int[chips];
         }
 
         public void ConfigureFromSeed(ProvinceSeed seed)
@@ -108,23 +139,22 @@ namespace Presentation.Map
             bool hideUndercoverGuerrillas = hasUndercoverCell && cellOwnerId != viewerPlayerId;
 
             int visibleUnits = 0;
+            int groups = 0;
             for (int i = 0; i < province.Units.Count; i++)
             {
                 var unit = province.Units[i];
                 if (hideUndercoverGuerrillas && unit.OwnerPlayerId == cellOwnerId) continue;
                 visibleUnits++;
+                groups = AddToGroup(unit, groups);
             }
 
-            _unitCount.text = visibleUnits.ToString();
+            if (_unitCount != null) _unitCount.text = visibleUnits.ToString();
+            ShowUnitChips(groups);
             _fortBadge.enabled = province.HasFort;
             _ownerBanner.enabled = hasOwner;
             _ownerBanner.color = Color.Lerp(ownerColor, Color.black, BannerDarken);
 
-            if (_churchBadge != null)
-            {
-                _churchBadge.enabled = province.HasChurch;
-                _churchBadge.color = ChurchTint;
-            }
+            if (_churchBadge != null) _churchBadge.enabled = province.HasChurch;
 
             if (_presenceBadge != null)
             {
@@ -140,17 +170,17 @@ namespace Presentation.Map
                 _rebellionBadge.enabled = showCell;
                 if (showCell)
                 {
-                    _rebellionBadge.color = province.RebellionCell.IsOpenRebellion
-                        ? OpenRebellionTint
-                        : UndercoverCellTint;
+                    bool isOpen = province.RebellionCell.IsOpenRebellion;
+                    if (_openRebellionSprite != null && _undercoverCellSprite != null)
+                    {
+                        _rebellionBadge.sprite = isOpen ? _openRebellionSprite : _undercoverCellSprite;
+                    }
+
+                    _rebellionBadge.color = isOpen ? OpenRebellionTint : Color.white;
                 }
             }
 
-            if (_tradingPostBadge != null)
-            {
-                _tradingPostBadge.enabled = province.HasTradingPost;
-                _tradingPostBadge.color = TradingPostTint;
-            }
+            if (_tradingPostBadge != null) _tradingPostBadge.enabled = province.HasTradingPost;
 
             if (_nameLabel != null)
             {
@@ -178,6 +208,59 @@ namespace Presentation.Map
 
             ApplyColor();
         }
+
+        /// <summary>
+        /// Counts the unit into its owner + type group. Units beyond the last chip join the last group's count.
+        /// </summary>
+        private int AddToGroup(UnitInstance unit, int groups)
+        {
+            for (int g = 0; g < groups; g++)
+            {
+                if (_groupOwners[g] == unit.OwnerPlayerId && _groupTypes[g] == unit.Type)
+                {
+                    _groupCounts[g]++;
+                    return groups;
+                }
+            }
+
+            if (groups == _groupCounts.Length)
+            {
+                if (groups > 0) _groupCounts[groups - 1]++;
+                return groups;
+            }
+
+            _groupOwners[groups] = unit.OwnerPlayerId;
+            _groupTypes[groups] = unit.Type;
+            _groupCounts[groups] = 1;
+            return groups + 1;
+        }
+
+        private void ShowUnitChips(int groups)
+        {
+            if (_unitChips == null) return;
+
+            float firstX = -(groups - 1) * ChipSpacing * 0.5f;
+            for (int i = 0; i < _unitChips.Length; i++)
+            {
+                var chip = _unitChips[i];
+                bool isShown = i < groups;
+                chip.Root.gameObject.SetActive(isShown);
+                if (!isShown) continue;
+
+                var position = chip.Root.localPosition;
+                chip.Root.localPosition = new Vector3(firstX + i * ChipSpacing, position.y, position.z);
+                chip.Ring.color = PlayerPalette.ForPlayerId(_groupOwners[i]);
+                chip.Icon.sprite = IconFor(_groupTypes[i]);
+                chip.Count.text = _groupCounts[i].ToString();
+            }
+        }
+
+        private Sprite IconFor(UnitType type) => type switch
+        {
+            UnitType.Missionary => _missionaryIcon,
+            UnitType.Trader => _traderIcon,
+            _ => _soldierIcon
+        };
 
         private void ApplyColor()
         {

@@ -126,9 +126,10 @@ namespace Presentation.Hud
             _filterTypeButton = root.Q<Button>("filter-type-button");
             if (_filterTypeButton == null)
             {
-                _filterTypeButton = new Button { name = "filter-type-button" };
-                _filterTypeButton.style.marginLeft = 6;
-                _splitRow.Add(_filterTypeButton);
+                _filterTypeButton = new Button { name = "filter-type-button", focusable = false };
+                _filterTypeButton.AddToClassList("action-button");
+                _filterTypeButton.AddToClassList("action-button--compact");
+                _splitRow.parent.Insert(_splitRow.parent.IndexOf(_splitRow), _filterTypeButton);
             }
 
             _dynamicActionsContainer = root.Q<VisualElement>("dynamic-actions-container");
@@ -349,16 +350,23 @@ namespace Presentation.Hud
 
                         var convertBtn = new Button(() => _interaction.DivineConversion(selectedMissionaries))
                         {
-                            text = HudText.DivineConversionButton(selectedMissionaries, missionaryCount)
+                            text = HudText.DivineConversionButton(selectedMissionaries, missionaryCount),
+                            focusable = false
                         };
+                        convertBtn.AddToClassList("action-button");
+                        convertBtn.AddToClassList("action-button--compact");
                         convertBtn.style.flexGrow = 1;
                         convertBtn.SetEnabled(hasAp && hasEnemyMilitary);
 
-                        var minusBtn = new Button(_interaction.DecreaseMissionariesToConvert) { text = "-" };
+                        var minusBtn = new Button(_interaction.DecreaseMissionariesToConvert)
+                            { text = "-", focusable = false };
+                        minusBtn.AddToClassList("step-button");
                         minusBtn.style.marginLeft = 4;
                         minusBtn.SetEnabled(hasAp && selectedMissionaries > 1);
 
-                        var plusBtn = new Button(_interaction.IncreaseMissionariesToConvert) { text = "+" };
+                        var plusBtn = new Button(_interaction.IncreaseMissionariesToConvert)
+                            { text = "+", focusable = false };
+                        plusBtn.AddToClassList("step-button");
                         plusBtn.style.marginLeft = 2;
                         plusBtn.SetEnabled(hasAp && selectedMissionaries < missionaryCount);
 
@@ -534,8 +542,9 @@ namespace Presentation.Hud
 
         private void AddActionButton(string label, bool enabled, Action onClick)
         {
-            var button = new Button(onClick) { text = label };
-            button.style.marginTop = 3;
+            var button = new Button(onClick) { text = label, focusable = false };
+            button.AddToClassList("action-button");
+            button.AddToClassList("action-button--compact");
             button.SetEnabled(enabled);
             _dynamicActionsContainer.Add(button);
         }

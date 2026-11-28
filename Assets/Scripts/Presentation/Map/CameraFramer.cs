@@ -6,11 +6,15 @@ namespace Presentation.Map
 {
     public sealed class CameraFramer : MonoBehaviour
     {
-        [SerializeField] private float _padding = 1.2f;
+        [SerializeField] private float _padding = 1.08f;
         [SerializeField] private float _zoomSpeed = 1.5f;
         [SerializeField] private float _panSpeed = 1.2f;
         [SerializeField] private float _minOrthoSize = 4f;
         [SerializeField] private float _maxOrthoSize = 22f;
+
+        [Tooltip("Share of the screen width on the left kept free for the province panel.")]
+        [Range(0f, 0.5f)]
+        [SerializeField] private float _leftPanelShare = 0.24f;
 
         private Camera _camera;
         private Vector2 _minCenter;
@@ -46,12 +50,16 @@ namespace Presentation.Map
             _maxCenter = maxPos;
             _hasBounds = true;
 
-            Vector3 camPos = _camera.transform.position;
-            _camera.transform.position = new Vector3(spriteBounds.center.x, spriteBounds.center.y, camPos.z);
-
+            float freeShare = 1f - _leftPanelShare;
             float halfHeight = spriteBounds.extents.y * _padding;
-            float halfWidth = (spriteBounds.extents.x * _padding) / Mathf.Max(0.01f, _camera.aspect);
+            float halfWidth = (spriteBounds.extents.x * _padding) / Mathf.Max(0.01f, _camera.aspect * freeShare);
             _camera.orthographicSize = Mathf.Clamp(Mathf.Max(halfHeight, halfWidth), _minOrthoSize, _maxOrthoSize);
+
+            // Centre the map in the part of the screen the province panel does not cover.
+            float viewWidth = 2f * _camera.orthographicSize * _camera.aspect;
+            float centerX = spriteBounds.center.x - viewWidth * _leftPanelShare * 0.5f;
+            Vector3 camPos = _camera.transform.position;
+            _camera.transform.position = new Vector3(centerX, spriteBounds.center.y, camPos.z);
 
             ClampCameraPosition();
         }
