@@ -24,7 +24,8 @@ namespace Core.Combat
         UnitType Type,
         int CurrentHp,
         int MaxHp,
-        bool HasActed = false
+        bool HasActed = false,
+        int RemainingLevyTurns = -1
     );
 
     public record CombatContext(

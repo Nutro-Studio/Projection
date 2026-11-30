@@ -147,6 +147,9 @@ namespace Presentation.Hud
         public static string BuyButton(GameBalanceConfig config = null) =>
             $"Buy Military ({(config ?? GameBalanceConfig.Default).UnitCost}G)";
 
+        public static string BuyGuildUnitButton(GameBalanceConfig config = null) =>
+            $"Buy Military ({(config ?? GameBalanceConfig.Default).GuildUnitCost}G)";
+
         public static string BuyMissionaryButton(GameBalanceConfig config = null) =>
             $"Buy Missionary ({(config ?? GameBalanceConfig.Default).MissionaryCost}G)";
 
@@ -165,8 +168,11 @@ namespace Presentation.Hud
         public static string ConfirmCaravanButton(int nodes) => $"Assign & Move Caravan ({nodes} nodes)";
         public static string AdvanceCaravanButton() => "Move Caravan (+2 tiles)";
 
-        public static string SellMercenaryButton(PlayerProfile buyer, GameBalanceConfig config = null) =>
-            $"Sell Mercenary to P{buyer.PlayerId} ({(config ?? GameBalanceConfig.Default).DefaultMercenaryPrice}G)";
+        public static string LevyEscortButton(PlayerProfile source, GameBalanceConfig config = null)
+        {
+            var cfg = config ?? GameBalanceConfig.Default;
+            return $"Levy Escort from P{source.PlayerId} ({cfg.DefaultLevyPrice}G, {cfg.LevyDurationTurns}t)";
+        }
 
         public static string ConsecrateButton() => "Consecrate";
 
@@ -227,6 +233,7 @@ namespace Presentation.Hud
             ActionResult.TargetEmbargoed => "Target faction has declared an Embargo against you.",
             ActionResult.NotEmbargoed => "Declare an Embargo before raiding Guild caravans.",
             ActionResult.CaravanAlreadyAssigned => "This trader is already assigned to an active caravan route.",
+            ActionResult.TraderEscorted => "Defeat the Guild escort in battle before raiding the Trader.",
             _ => result.ToString()
         };
 

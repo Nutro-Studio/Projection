@@ -121,6 +121,24 @@ namespace Core.Actions
                 updatedUnits = Concat(updatedUnits, result.SurvivingDefenders);
             }
 
+            // If an embargoed Guild escort is completely wiped out, raid one co-located Guild Trader.
+            if (defender.Faction == FactionType.Guilds
+                && result.SurvivingDefenders.Count == 0
+                && _state.ActiveEmbargoes.Contains((attacker.PlayerId, defenderPlayerId)))
+            {
+                for (int i = 0; i < updatedUnits.Count; i++)
+                {
+                    var u = updatedUnits[i];
+                    if (u.OwnerPlayerId == defenderPlayerId && u.Type == UnitType.Trader)
+                    {
+                        _state.ActiveCaravans.Remove(u.Id);
+                        updatedUnits.RemoveAt(i);
+                        _state.AddGold(_state.CurrentPlayerIndex, _state.Config.TraderCost);
+                        break;
+                    }
+                }
+            }
+
             _state.SetProvince(province.WithUnits(updatedUnits));
             _state.SpendActionPoint();
 

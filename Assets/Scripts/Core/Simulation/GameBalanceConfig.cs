@@ -6,6 +6,7 @@
 
         public int StartingGold { get; init; } = 10;
         public int UnitCost { get; init; } = 3;
+        public int GuildUnitCost { get; init; } = 4;
         public int MissionaryCost { get; init; } = 3;
         public int TraderCost { get; init; } = 2;
         public int ChurchCost { get; init; } = 4;
@@ -21,7 +22,8 @@
         public int HostileBuyoutBaseCost { get; init; } = 6;
         public int HostileBuyoutUnitPremium { get; init; } = 2;
         public int HostileBuyoutBuildingPremium { get; init; } = 2;
-        public int DefaultMercenaryPrice { get; init; } = 4;
+        public int DefaultLevyPrice { get; init; } = 4;
+        public int LevyDurationTurns { get; init; } = 5;
         public int FortCost { get; init; } = 5;
         public int BuildFortVp { get; init; } = 1;
         public int CaptureOrCrushRebellionVp { get; init; } = 2;

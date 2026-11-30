@@ -11,6 +11,7 @@ namespace Core.Simulation
     {
         public const int StartingGold = 10;
         public const int UnitCost = 3;
+        public const int GuildUnitCost = 4;
         public const int MissionaryCost = 3;
         public const int TraderCost = 2;
         public const int ChurchCost = 4;
@@ -26,7 +27,8 @@ namespace Core.Simulation
         public const int HostileBuyoutBaseCost = 6;
         public const int HostileBuyoutUnitPremium = 2;
         public const int HostileBuyoutBuildingPremium = 2;
-        public const int DefaultMercenaryPrice = 4;
+        public const int DefaultLevyPrice = 4;
+        public const int LevyDurationTurns = 5;
         public const int FortCost = 5;
         public const int BuildFortVp = 1;
         public const int CaptureOrCrushRebellionVp = 2;
@@ -241,11 +243,11 @@ namespace Core.Simulation
         public ActionResult HostileBuyout(int provinceId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.HostileBuyout(provinceId);
 
-        public ActionResult SellMercenaryContract(int provinceId, int buyerPlayerId, int? goldPrice = null) =>
+        public ActionResult LevyEscort(int provinceId, int sourcePlayerId, int? goldPrice = null) =>
             !IsSetupComplete
                 ? ActionResult.SetupInProgress
-                : _guildCommerce.SellMercenaryContract(provinceId, buyerPlayerId,
-                    goldPrice ?? _state.Config.DefaultMercenaryPrice);
+                : _guildCommerce.LevyEscort(provinceId, sourcePlayerId,
+                    goldPrice ?? _state.Config.DefaultLevyPrice);
 
         // Turn & Crisis
         public bool CanCapitulate() => IsSetupComplete && !IsGameOver && _crisisDirector.CanCapitulate(CurrentPlayer);

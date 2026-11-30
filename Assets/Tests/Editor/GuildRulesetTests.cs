@@ -15,7 +15,10 @@ namespace Tests.Editor
         private const int MilitantPlayer = 2;
         private const int ZealotPlayer = 3;
 
-        private static GameSession CreateGuildSession(int startingGold = 15, bool targetFortified = false)
+        private static GameSession CreateGuildSession(
+            int startingGold = 15,
+            bool targetFortified = false,
+            IDiceRoller dice = null)
         {
             var players = new[]
             {
@@ -39,7 +42,7 @@ namespace Tests.Editor
                     new List<UnitInstance>(), tradingPostOwnerId: GuildPlayer)
             };
 
-            return TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+            return TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: dice);
         }
 
         [Test]
@@ -129,17 +132,98 @@ namespace Tests.Editor
         }
 
         [Test]
-        public void SellMercenaryContract_TransfersGold_AndSpawnsMercenaryUnitForBuyer()
+        public void LevyEscort_TransfersExistingUnitFromSource_AndExpiresAfterFiveTurns()
         {
             var session = CreateGuildSession(startingGold: 10);
             session.MoveArmy(new MoveUnitsCommand(0, 1, new[] { 1 }));
 
-            Assert.AreEqual(ActionResult.Ok, session.SellMercenaryContract(1, MilitantPlayer, 4));
-            Assert.AreEqual(14, session.CurrentPlayer.Gold);
-            Assert.AreEqual(6, session.GetPlayer(MilitantPlayer).Gold);
-            var militantUnits = session.GetUnitsForPlayer(1, MilitantPlayer, UnitType.RegularMilitary);
-            Assert.AreEqual(2, militantUnits.Count);
-            Assert.AreEqual(FactionType.Guilds, militantUnits[1].OriginalFaction);
+            Assert.AreEqual(ActionResult.Ok, session.LevyEscort(1, MilitantPlayer, 4));
+            Assert.AreEqual(6, session.CurrentPlayer.Gold);
+            Assert.AreEqual(14, session.GetPlayer(MilitantPlayer).Gold);
+
+            // Levy came at the expense of Militants' existing military unit
+            Assert.AreEqual(0, session.GetUnitsForPlayer(1, MilitantPlayer, UnitType.RegularMilitary).Count);
+            Assert.AreEqual(ActionResult.NoTargetUnits, session.LevyEscort(1, MilitantPlayer, 4));
+
+            var guildEscorts = session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary);
+            Assert.AreEqual(1, guildEscorts.Count);
+            Assert.AreEqual(FactionType.Militants, guildEscorts[0].OriginalFaction);
+            Assert.AreEqual(5, guildEscorts[0].RemainingLevyTurns);
+
+            // End 4 full rounds (Guilds takes turns 1..4) -> levy still active with 1 turn left
+            for (int round = 0; round < 4; round++)
+            {
+                session.EndTurn(); // Guilds -> Militants
+                session.EndTurn(); // Militants -> Zealots
+                session.EndTurn(); // Zealots -> Guilds
+            }
+
+            Assert.AreEqual(1, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary).Count);
+            Assert.AreEqual(1,
+                session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary)[0].RemainingLevyTurns);
+
+            // End 5th Guilds turn -> levy expires
+            session.EndTurn();
+            Assert.AreEqual(0, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary).Count);
+        }
+
+        [Test]
+        public void EscortedTrader_CannotBeRaidedDirectly_AndIsRaidedOnlyIfEscortWipedOutInBattle()
+        {
+            var dice = new ScriptedDiceRoller { AttackerRoll = (2, 2, 2), DefenderRoll = (0, 0, 0) };
+            var session = CreateGuildSession(startingGold: 15, dice: dice);
+            session.EndTurn(); // Militants: buy a second unit in province 1 so one remains after levy
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(1));
+            session.EndTurn(); // Zealots
+            session.EndTurn(); // Guilds
+
+            session.MoveArmy(new MoveUnitsCommand(0, 1, new[] { 1 }));
+            Assert.AreEqual(ActionResult.Ok, session.LevyEscort(1, MilitantPlayer, 4));
+            session.EndTurn(); // Militants turn (1 unit left in province 1)
+
+            Assert.AreEqual(ActionResult.Ok, session.DeclareEmbargo(GuildPlayer));
+            Assert.AreEqual(ActionResult.TraderEscorted, session.RaidCaravan(1, GuildPlayer));
+            Assert.AreEqual(1, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.Trader).Count);
+
+            // Militants attack and wipe out the 1-unit Guild escort -> Trader is automatically raided
+            Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(1, GuildPlayer));
+            Assert.AreEqual(0, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary).Count);
+            Assert.AreEqual(0, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.Trader).Count);
+            Assert.AreEqual(13, session.CurrentPlayer.Gold); // 10 - 3 buy + 4 levy + 2 trader raid bounty
+        }
+
+        [Test]
+        public void EscortedTrader_IsNotRaidedWhenEscortWinsBattle()
+        {
+            var dice = new ScriptedDiceRoller { AttackerRoll = (0, 0, 0), DefenderRoll = (3, 3, 3) };
+            var session = CreateGuildSession(startingGold: 20, dice: dice);
+            session.EndTurn(); // Militants: buy 2 more units in province 1 (total 3)
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(1));
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(1));
+            session.EndTurn(); // Zealots
+            session.EndTurn(); // Guilds
+
+            session.MoveArmy(new MoveUnitsCommand(0, 1, new[] { 1 }));
+            Assert.AreEqual(ActionResult.Ok, session.LevyEscort(1, MilitantPlayer, 4));
+            Assert.AreEqual(ActionResult.Ok, session.LevyEscort(1, MilitantPlayer, 4));
+            session.EndTurn(); // Militants (1 unit left vs 2 Guild escorts)
+
+            Assert.AreEqual(ActionResult.Ok, session.DeclareEmbargo(GuildPlayer));
+            Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(1, GuildPlayer));
+            Assert.AreEqual(1, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary).Count);
+            Assert.AreEqual(1, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.Trader).Count);
+        }
+
+        [Test]
+        public void BuyUnit_GuildsCanRecruitInOwnedProvinceAtHigherPrice()
+        {
+            var session = CreateGuildSession(startingGold: 20);
+            session.MoveArmy(new MoveUnitsCommand(0, 1, new[] { 1 }));
+            Assert.AreEqual(ActionResult.Ok, session.HostileBuyout(1)); // costs 8G -> 12G left
+
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(1)); // costs GuildUnitCost (4G) -> 8G left
+            Assert.AreEqual(8, session.CurrentPlayer.Gold);
+            Assert.AreEqual(1, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary).Count);
         }
 
         [Test]

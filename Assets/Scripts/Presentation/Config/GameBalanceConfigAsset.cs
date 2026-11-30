@@ -9,6 +9,7 @@ namespace Presentation.Config
         [Header("Economy & Costs")]
         public int startingGold = 10;
         public int unitCost = 3;
+        public int guildUnitCost = 4;
         public int missionaryCost = 3;
         public int traderCost = 2;
         public int churchCost = 4;
@@ -16,7 +17,8 @@ namespace Presentation.Config
         public int rebellionCellCost = 2;
         public int tradingPostCost = 4;
         public int fortCost = 5;
-        public int defaultMercenaryPrice = 4;
+        public int defaultLevyPrice = 4;
+        public int levyDurationTurns = 5;
 
         [Header("Caravans & Buyouts")]
         public int startingTradingPostCount = 2;
@@ -41,6 +43,7 @@ namespace Presentation.Config
         {
             StartingGold = startingGold,
             UnitCost = unitCost,
+            GuildUnitCost = guildUnitCost,
             MissionaryCost = missionaryCost,
             TraderCost = traderCost,
             ChurchCost = churchCost,
@@ -48,7 +51,8 @@ namespace Presentation.Config
             RebellionCellCost = rebellionCellCost,
             TradingPostCost = tradingPostCost,
             FortCost = fortCost,
-            DefaultMercenaryPrice = defaultMercenaryPrice,
+            DefaultLevyPrice = defaultLevyPrice,
+            LevyDurationTurns = levyDurationTurns,
             StartingTradingPostCount = startingTradingPostCount,
             CaravanBaseGainPerProvince = caravanBaseGainPerProvince,
             CaravanTransitToll = caravanTransitToll,

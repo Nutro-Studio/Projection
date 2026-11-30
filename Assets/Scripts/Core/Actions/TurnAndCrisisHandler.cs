@@ -31,6 +31,7 @@ namespace Core.Actions
             if (_state.IsGameOver) return ActionResult.GameOver;
 
             CollectChurchTithes();
+            TickLevyDurations();
 
             var player = _state.CurrentPlayer;
             int controlled = _state.CountProvinces(player.PlayerId);
@@ -503,6 +504,40 @@ namespace Core.Actions
                 if (kept.Count != province.Units.Count)
                 {
                     _state.SetProvince(province.WithUnits(kept));
+                }
+            }
+        }
+
+        private void TickLevyDurations()
+        {
+            int currentPlayerId = _state.CurrentPlayer.PlayerId;
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                var province = _state.Provinces[i];
+                bool changed = false;
+                var updated = new List<UnitInstance>(province.Units.Count);
+
+                for (int u = 0; u < province.Units.Count; u++)
+                {
+                    var unit = province.Units[u];
+                    if (unit.OwnerPlayerId == currentPlayerId && unit.RemainingLevyTurns > 0)
+                    {
+                        changed = true;
+                        int nextTurns = unit.RemainingLevyTurns - 1;
+                        if (nextTurns > 0)
+                        {
+                            updated.Add(unit with { RemainingLevyTurns = nextTurns });
+                        }
+                    }
+                    else
+                    {
+                        updated.Add(unit);
+                    }
+                }
+
+                if (changed)
+                {
+                    _state.SetProvince(province.WithUnits(updated));
                 }
             }
         }

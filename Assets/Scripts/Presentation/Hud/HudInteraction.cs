@@ -236,10 +236,10 @@ namespace Presentation.Hud
             Changed?.Invoke();
         }
 
-        public void SellMercenaryContract(int buyerPlayerId)
+        public void LevyEscort(int sourcePlayerId)
         {
             if (SelectedProvinceId == NoSelection) return;
-            LastResult = _session.SellMercenaryContract(SelectedProvinceId, buyerPlayerId);
+            LastResult = _session.LevyEscort(SelectedProvinceId, sourcePlayerId);
             Changed?.Invoke();
         }
 

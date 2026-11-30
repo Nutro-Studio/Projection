@@ -270,18 +270,22 @@ namespace Presentation.Hud
                     var guildPlayer = _session.GetPlayer(guildId);
                     if (guildPlayer == null) continue;
 
-                    if (!_session.IsEmbargoedBy(player.PlayerId, guildId))
+                    bool isEmbargoed = _session.IsEmbargoedBy(player.PlayerId, guildId);
+                    if (!isEmbargoed)
                     {
                         AddActionButton(
                             HudText.EmbargoButton(guildPlayer),
                             hasAp,
                             () => _interaction.DeclareEmbargo(guildId));
                     }
-                    else if (hasOwnMilitary)
+
+                    if (hasOwnMilitary)
                     {
+                        bool traderEscorted =
+                            _session.GetUnitsForPlayer(selectedProvinceId, guildId, UnitType.RegularMilitary).Count > 0;
                         AddActionButton(
                             HudText.RaidCaravanButton(guildPlayer),
-                            hasAp,
+                            hasAp && isEmbargoed && !traderEscorted,
                             () => _interaction.RaidCaravan(guildId));
                     }
 
@@ -467,6 +471,14 @@ namespace Presentation.Hud
                             _interaction.BeginCaravan);
                     }
 
+                    if (isOwnProvince)
+                    {
+                        AddActionButton(
+                            HudText.BuyGuildUnitButton(config),
+                            hasAp && player.Gold >= config.GuildUnitCost,
+                            _interaction.BuyUnit);
+                    }
+
                     if (province.OwnerId != ProvinceState.NeutralOwner && province.OwnerId != player.PlayerId)
                     {
                         int buyoutCost = _session.GetHostileBuyoutCost(selectedProvinceId);
@@ -475,14 +487,22 @@ namespace Presentation.Hud
                             HudText.HostileBuyoutButton(buyoutCost),
                             hasAp && hasTrader && !province.HasFort && !embargoed && player.Gold >= buyoutCost,
                             _interaction.HostileBuyout);
+                    }
 
-                        var ownerPlayer = _session.GetPlayer(province.OwnerId);
-                        if (ownerPlayer != null && (hasTrader || province.TradingPostOwnerId == player.PlayerId))
+                    if (hasTrader || province.TradingPostOwnerId == player.PlayerId)
+                    {
+                        var enemyIds = _session.GetCoexistingEnemyIds(selectedProvinceId);
+                        for (int i = 0; i < enemyIds.Count; i++)
                         {
+                            int sourceId = enemyIds[i];
+                            var sourcePlayer = _session.GetPlayer(sourceId);
+                            if (sourcePlayer == null) continue;
+
+                            bool sourceEmbargoed = _session.IsEmbargoedBy(sourceId, player.PlayerId);
                             AddActionButton(
-                                HudText.SellMercenaryButton(ownerPlayer, config),
-                                hasAp && ownerPlayer.Gold >= config.DefaultMercenaryPrice,
-                                () => _interaction.SellMercenaryContract(ownerPlayer.PlayerId));
+                                HudText.LevyEscortButton(sourcePlayer, config),
+                                hasAp && !sourceEmbargoed && player.Gold >= config.DefaultLevyPrice,
+                                () => _interaction.LevyEscort(sourceId));
                         }
                     }
 

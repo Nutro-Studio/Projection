@@ -332,8 +332,15 @@ namespace Core.Actions
             }
 
             var province = _state.Provinces[provinceId];
+            if (IndexOfPlayerUnitType(province.Units, guildPlayerId, UnitType.RegularMilitary) >= 0)
+            {
+                return ActionResult.TraderEscorted;
+            }
+
             int traderIdx = IndexOfPlayerUnitType(province.Units, guildPlayerId, UnitType.Trader);
             if (traderIdx < 0) return ActionResult.NoTrader;
+
+            _state.ActiveCaravans.Remove(province.Units[traderIdx].Id);
 
             var updatedUnits = new List<UnitInstance>(province.Units.Count - 1);
             for (int i = 0; i < province.Units.Count; i++)
@@ -417,31 +424,43 @@ namespace Core.Actions
             return ActionResult.Ok;
         }
 
-        public ActionResult SellMercenaryContract(int provinceId, int buyerPlayerId, int goldPrice)
+        public ActionResult LevyEscort(int provinceId, int sourcePlayerId, int goldPrice)
         {
             var check = ValidateGuildAction();
             if (check != ActionResult.Ok) return check;
 
-            if (goldPrice < 0 || buyerPlayerId == _state.CurrentPlayer.PlayerId)
+            var player = _state.CurrentPlayer;
+            if (goldPrice < 0 || sourcePlayerId == player.PlayerId)
                 return ActionResult.InvalidBattleTarget;
-            int buyerIdx = _state.IndexOfPlayer(buyerPlayerId);
-            if (buyerIdx < 0) return ActionResult.InvalidBattleTarget;
-            if (_state.Players[buyerIdx].Gold < goldPrice) return ActionResult.NotEnoughGold;
+            int sourceIdx = _state.IndexOfPlayer(sourcePlayerId);
+            if (sourceIdx < 0) return ActionResult.InvalidBattleTarget;
+            if (_state.ActiveEmbargoes.Contains((sourcePlayerId, player.PlayerId)))
+                return ActionResult.TargetEmbargoed;
+            if (player.Gold < goldPrice) return ActionResult.NotEnoughGold;
 
             var province = _state.Provinces[provinceId];
-            if (IndexOfPlayerUnitType(province.Units, _state.CurrentPlayer.PlayerId, UnitType.Trader) < 0
-                && province.TradingPostOwnerId != _state.CurrentPlayer.PlayerId)
+            if (IndexOfPlayerUnitType(province.Units, player.PlayerId, UnitType.Trader) < 0
+                && province.TradingPostOwnerId != player.PlayerId)
             {
                 return ActionResult.NoTrader;
             }
 
-            var units = new List<UnitInstance>(province.Units)
+            int sourceUnitIdx = IndexOfPlayerUnitType(province.Units, sourcePlayerId, UnitType.RegularMilitary);
+            if (sourceUnitIdx < 0)
             {
-                new(_state.NextUnitId++, buyerPlayerId, FactionType.Guilds, UnitType.RegularMilitary, 1, 1)
+                return ActionResult.NoTargetUnits;
+            }
+
+            var units = new List<UnitInstance>(province.Units);
+            units[sourceUnitIdx] = units[sourceUnitIdx] with
+            {
+                OwnerPlayerId = player.PlayerId,
+                HasActed = false,
+                RemainingLevyTurns = _state.Config.LevyDurationTurns
             };
 
-            _state.AddGold(buyerIdx, -goldPrice);
-            _state.AddGold(_state.CurrentPlayerIndex, goldPrice);
+            _state.AddGold(_state.CurrentPlayerIndex, -goldPrice);
+            _state.AddGold(sourceIdx, goldPrice);
             _state.SetProvince(province.WithUnits(units));
             _state.SpendActionPoint();
             _state.NotifyStateChanged();

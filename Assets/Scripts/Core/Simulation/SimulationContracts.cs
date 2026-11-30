@@ -38,6 +38,7 @@
         TraderCapReached,
         TargetEmbargoed,
         NotEmbargoed,
-        CaravanAlreadyAssigned
+        CaravanAlreadyAssigned,
+        TraderEscorted
     }
 }

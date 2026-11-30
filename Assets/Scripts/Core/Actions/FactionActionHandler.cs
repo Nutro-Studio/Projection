@@ -23,7 +23,7 @@ namespace Core.Actions
             if (_state.CurrentPlayer.ActionPoints <= 0) return ActionResult.NoActionPoints;
 
             var player = _state.CurrentPlayer;
-            if (player.Faction == FactionType.Zealots || player.Faction == FactionType.Guilds)
+            if (player.Faction == FactionType.Zealots)
             {
                 return ActionResult.WrongFaction;
             }
@@ -41,7 +41,10 @@ namespace Core.Actions
                 return ActionResult.NotYourProvince;
             }
 
-            return Recruit(provinceId, _state.Config.UnitCost, UnitType.RegularMilitary);
+            int cost = player.Faction == FactionType.Guilds
+                ? _state.Config.GuildUnitCost
+                : _state.Config.UnitCost;
+            return Recruit(provinceId, cost, UnitType.RegularMilitary);
         }
 
         public ActionResult BuyMissionary(int provinceId)
