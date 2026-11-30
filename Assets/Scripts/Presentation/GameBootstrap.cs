@@ -22,6 +22,10 @@ namespace Presentation
         [Tooltip("Terrain tile per province, indexed by province id.")] [SerializeField]
         private Sprite[] _terrainTiles;
 
+        [Header("Impassable Terrain")]
+        [SerializeField] private Texture2D _interiorImpassableTexture;
+        [SerializeField] private Texture2D _outerImpassableTexture;
+
         private ProvinceMapPresenter _mapPresenter;
 
         private void Start()
@@ -57,6 +61,15 @@ namespace Presentation
             var edgeTarget = _mapRoot != null ? _mapRoot.gameObject : gameObject;
             var edgeRenderer = edgeTarget.GetComponent<MapEdgeRenderer>() ?? edgeTarget.AddComponent<MapEdgeRenderer>();
             edgeRenderer.BuildEdges(session.Provinces, views);
+
+            var impassableRenderer = edgeTarget.GetComponent<MapImpassableRenderer>()
+                                     ?? edgeTarget.AddComponent<MapImpassableRenderer>();
+            if (_interiorImpassableTexture != null || _outerImpassableTexture != null)
+            {
+                impassableRenderer.ConfigureTextures(_interiorImpassableTexture, _outerImpassableTexture);
+            }
+
+            impassableRenderer.Build(generatedMap.Seeds, generatedMap.Positions);
 
             var cameraFramer = GetComponent<CameraFramer>() ?? gameObject.AddComponent<CameraFramer>();
             cameraFramer.SetPointerOverUiCheck(_hud.IsPointerOverUi);

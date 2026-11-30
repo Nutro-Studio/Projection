@@ -279,5 +279,48 @@ namespace Tests.Editor
             float dy = p.Y - (a.Y + t * abY);
             return MathF.Sqrt(dx * dx + dy * dy);
         }
+
+        [Test]
+        public void PlanarFaceExtractor_IdentifiesInteriorPolygonsAndOuterBoundary()
+        {
+            // Square without diagonal -> 1 interior 4-gon + 1 outer boundary of 4 vertices
+            var squareSeeds = new[]
+            {
+                new ProvinceSeed(0, "", false, new[] { 1, 3 }, -1, 0),
+                new ProvinceSeed(1, "", false, new[] { 0, 2 }, -1, 0),
+                new ProvinceSeed(2, "", false, new[] { 1, 3 }, -1, 0),
+                new ProvinceSeed(3, "", false, new[] { 2, 0 }, -1, 0)
+            };
+            var squarePoints = new[]
+            {
+                new MapPoint(0f, 0f),
+                new MapPoint(10f, 0f),
+                new MapPoint(10f, 10f),
+                new MapPoint(0f, 10f)
+            };
+
+            var squareFaces = PlanarFaceExtractor.Extract(squareSeeds, squarePoints);
+            Assert.AreEqual(1, squareFaces.InteriorImpassableFaces.Count);
+            Assert.AreEqual(4, squareFaces.InteriorImpassableFaces[0].Count);
+            Assert.Greater(PlanarFaceExtractor.ComputeSignedArea(squareFaces.InteriorImpassableFaces[0], squarePoints), 0);
+            Assert.AreEqual(4, squareFaces.OuterBoundary.Count);
+            Assert.Greater(PlanarFaceExtractor.ComputeSignedArea(squareFaces.OuterBoundary, squarePoints), 0);
+
+            // Generated 21-province maps -> all interior impassable faces have 4+ vertices and CCW winding
+            for (int seed = 1; seed <= 15; seed++)
+            {
+                var map = ContinentalMapBuilder.GenerateRandomMap21(new Random(seed));
+                var faces = PlanarFaceExtractor.Extract(map.Seeds, map.Positions);
+                Assert.GreaterOrEqual(faces.OuterBoundary.Count, 4);
+                Assert.Greater(PlanarFaceExtractor.ComputeSignedArea(faces.OuterBoundary, map.Positions), 0);
+
+                for (int f = 0; f < faces.InteriorImpassableFaces.Count; f++)
+                {
+                    var face = faces.InteriorImpassableFaces[f];
+                    Assert.GreaterOrEqual(face.Count, 4);
+                    Assert.Greater(PlanarFaceExtractor.ComputeSignedArea(face, map.Positions), 0);
+                }
+            }
+        }
     }
 }

@@ -1,0 +1,453 @@
+using System.Collections.Generic;
+using Core.Setup;
+using UnityEngine;
+
+namespace Presentation.Map
+{
+    /// <summary>
+    /// Renders padded, rounded impassable regions inside 4+ vertex graph polygons
+    /// and the outer impassable terrain surrounding the continent graph.
+    /// </summary>
+    public sealed class MapImpassableRenderer : MonoBehaviour
+    {
+        [SerializeField] private Color _interiorColor = new(0.16f, 0.72f, 0.80f, 0.92f);
+        [SerializeField] private Color _outerColor = new(0.10f, 0.24f, 0.30f, 1f);
+        [SerializeField] private Texture2D _interiorTexture;
+        [SerializeField] private Texture2D _outerTexture;
+        [SerializeField] private float _interiorPadding = 1.25f;
+        [SerializeField] private float _outerPadding = 1.6f;
+        [SerializeField] private int _smoothingIterations = 3;
+        [SerializeField] private float _outerExtent = 120f;
+        [SerializeField] private float _textureScale = 0.15f;
+
+        private readonly List<GameObject> _objects = new();
+        private readonly List<Mesh> _meshes = new();
+        private readonly List<Material> _materials = new();
+
+        public void ConfigureTextures(Texture2D interiorTexture, Texture2D outerTexture)
+        {
+            _interiorTexture = interiorTexture;
+            _outerTexture = outerTexture;
+        }
+
+        public void Build(IReadOnlyList<ProvinceSeed> seeds, IReadOnlyList<MapPoint> positions)
+        {
+            Clear();
+            if (seeds == null || positions == null || seeds.Count == 0) return;
+
+            var faces = PlanarFaceExtractor.Extract(seeds, positions);
+
+            if (faces.InteriorImpassableFaces.Count > 0)
+            {
+                var interiorMesh = BuildInteriorMesh(faces.InteriorImpassableFaces, positions);
+                if (interiorMesh != null)
+                {
+                    CreateLayerObject("InteriorImpassable", interiorMesh, _interiorColor, _interiorTexture, -2, 0.20f);
+                }
+            }
+
+            if (faces.OuterBoundary.Count >= 3)
+            {
+                var outerMesh = BuildOuterMesh(faces.OuterBoundary, positions);
+                if (outerMesh != null)
+                {
+                    CreateLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -3, 0.25f);
+                }
+            }
+        }
+
+        private void CreateLayerObject(
+            string objectName,
+            Mesh mesh,
+            Color tint,
+            Texture2D texture,
+            int sortingOrder,
+            float zOffset)
+        {
+            var go = new GameObject(objectName);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, zOffset);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = new Material(Shader.Find("Sprites/Default"))
+            {
+                color = tint
+            };
+            if (texture != null)
+            {
+                texture.wrapMode = TextureWrapMode.Repeat;
+                mat.mainTexture = texture;
+            }
+
+            mr.sharedMaterial = mat;
+            mr.sortingOrder = sortingOrder;
+
+            _objects.Add(go);
+            _meshes.Add(mesh);
+            _materials.Add(mat);
+        }
+
+        private Mesh BuildInteriorMesh(
+            IReadOnlyList<IReadOnlyList<int>> interiorFaces,
+            IReadOnlyList<MapPoint> positions)
+        {
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+
+            for (int f = 0; f < interiorFaces.Count; f++)
+            {
+                var poly = ExtractPoints(interiorFaces[f], positions);
+                var padded = TryInsetPolygon(poly, _interiorPadding);
+                if (padded == null) continue;
+
+                var rounded = SmoothClosedPolygon(padded, _smoothingIterations);
+                TriangulateCcw(rounded, vertices, uvs, triangles);
+            }
+
+            if (triangles.Count == 0) return null;
+
+            var mesh = new Mesh { name = "InteriorImpassableMesh" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private Mesh BuildOuterMesh(IReadOnlyList<int> outerBoundary, IReadOnlyList<MapPoint> positions)
+        {
+            var holeCcw = ExtractPoints(outerBoundary, positions);
+            var paddedHoleCcw = TryOutsetPolygon(holeCcw, _outerPadding);
+            var roundedHoleCcw = SmoothClosedPolygon(paddedHoleCcw, _smoothingIterations);
+            if (roundedHoleCcw.Count < 3) return null;
+
+            // Reverse hole to CW so outer CCW rectangle + CW hole form one simple bridged polygon
+            var holeCw = new List<Vector2>(roundedHoleCcw);
+            holeCw.Reverse();
+
+            // Find rightmost vertex in holeCw for a guaranteed non-intersecting horizontal bridge
+            int rightIdx = 0;
+            for (int i = 1; i < holeCw.Count; i++)
+            {
+                if (holeCw[i].x > holeCw[rightIdx].x) rightIdx = i;
+            }
+
+            Vector2 bridgeHolePt = holeCw[rightIdx];
+            float ext = Mathf.Max(_outerExtent, Mathf.Abs(bridgeHolePt.x) + 40f);
+            Vector2 bridgeOuterPt = new(ext, bridgeHolePt.y);
+
+            var combined = new List<Vector2>(holeCw.Count + 7)
+            {
+                new(-ext, -ext),
+                new(ext, -ext),
+                bridgeOuterPt
+            };
+
+            for (int i = 0; i <= holeCw.Count; i++)
+            {
+                combined.Add(holeCw[(rightIdx + i) % holeCw.Count]);
+            }
+
+            combined.Add(bridgeOuterPt);
+            combined.Add(new Vector2(ext, ext));
+            combined.Add(new Vector2(-ext, ext));
+
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            TriangulateCcw(combined, vertices, uvs, triangles);
+
+            if (triangles.Count == 0) return null;
+
+            var mesh = new Mesh { name = "OuterImpassableMesh" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static List<Vector2> ExtractPoints(IReadOnlyList<int> cycle, IReadOnlyList<MapPoint> positions)
+        {
+            var pts = new List<Vector2>(cycle.Count);
+            for (int i = 0; i < cycle.Count; i++)
+            {
+                var p = positions[cycle[i]];
+                pts.Add(new Vector2(p.X, p.Y));
+            }
+
+            return pts;
+        }
+
+        private static List<Vector2> TryInsetPolygon(List<Vector2> ccwPoly, float desiredPadding)
+        {
+            if (desiredPadding <= 0.01f) return ccwPoly;
+
+            float[] scales = { 1f, 0.75f, 0.5f, 0.25f };
+            for (int s = 0; s < scales.Length; s++)
+            {
+                var candidate = OffsetCcwPolygon(ccwPoly, desiredPadding * scales[s]);
+                if (SignedArea(candidate) > 0.5f && !HasSelfIntersection(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        private static List<Vector2> TryOutsetPolygon(List<Vector2> ccwPoly, float desiredPadding)
+        {
+            if (desiredPadding <= 0.01f) return ccwPoly;
+
+            float[] scales = { 1f, 0.75f, 0.5f, 0.25f };
+            for (int s = 0; s < scales.Length; s++)
+            {
+                var candidate = OffsetCcwPolygon(ccwPoly, -desiredPadding * scales[s]);
+                if (SignedArea(candidate) > 0.5f && !HasSelfIntersection(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return ccwPoly;
+        }
+
+        private static List<Vector2> OffsetCcwPolygon(List<Vector2> poly, float inwardOffset)
+        {
+            int n = poly.Count;
+            var result = new List<Vector2>(n);
+            float maxMiter = Mathf.Abs(inwardOffset) * 2.2f;
+
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = poly[(i - 1 + n) % n];
+                Vector2 b = poly[i];
+                Vector2 c = poly[(i + 1) % n];
+
+                Vector2 d1 = (b - a).normalized;
+                Vector2 d2 = (c - b).normalized;
+                Vector2 n1 = new(-d1.y, d1.x);
+                Vector2 n2 = new(-d2.y, d2.x);
+
+                Vector2 p1 = b + n1 * inwardOffset;
+                Vector2 p2 = b + n2 * inwardOffset;
+
+                float denom = d1.x * d2.y - d1.y * d2.x;
+                Vector2 offsetPt;
+                if (Mathf.Abs(denom) > 1e-4f)
+                {
+                    float t = ((p2.x - p1.x) * d2.y - (p2.y - p1.y) * d2.x) / denom;
+                    offsetPt = p1 + d1 * t;
+                    Vector2 delta = offsetPt - b;
+                    if (delta.magnitude > maxMiter)
+                    {
+                        offsetPt = b + delta.normalized * maxMiter;
+                    }
+                }
+                else
+                {
+                    offsetPt = p1;
+                }
+
+                result.Add(offsetPt);
+            }
+
+            return result;
+        }
+
+        private static float SignedArea(List<Vector2> poly)
+        {
+            float sum = 0f;
+            int n = poly.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = poly[i];
+                Vector2 b = poly[(i + 1) % n];
+                sum += a.x * b.y - b.x * a.y;
+            }
+
+            return sum * 0.5f;
+        }
+
+        private static bool HasSelfIntersection(List<Vector2> poly)
+        {
+            int n = poly.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a1 = poly[i];
+                Vector2 a2 = poly[(i + 1) % n];
+                for (int j = i + 2; j < n; j++)
+                {
+                    if (i == 0 && j == n - 1) continue;
+
+                    Vector2 b1 = poly[j];
+                    Vector2 b2 = poly[(j + 1) % n];
+                    if (SegmentsIntersect(a1, a2, b1, b2)) return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool SegmentsIntersect(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        {
+            float d1 = Cross(c, d, a);
+            float d2 = Cross(c, d, b);
+            float d3 = Cross(a, b, c);
+            float d4 = Cross(a, b, d);
+            return ((d1 > 0f && d2 < 0f) || (d1 < 0f && d2 > 0f))
+                && ((d3 > 0f && d4 < 0f) || (d3 < 0f && d4 > 0f));
+        }
+
+        private static List<Vector2> SmoothClosedPolygon(List<Vector2> poly, int iterations)
+        {
+            var current = new List<Vector2>(poly);
+            for (int iter = 0; iter < iterations; iter++)
+            {
+                int n = current.Count;
+                if (n < 3) break;
+
+                var next = new List<Vector2>(n * 2);
+                for (int i = 0; i < n; i++)
+                {
+                    Vector2 a = current[i];
+                    Vector2 b = current[(i + 1) % n];
+                    next.Add(Vector2.Lerp(a, b, 0.25f));
+                    next.Add(Vector2.Lerp(a, b, 0.75f));
+                }
+
+                current = next;
+            }
+
+            return current;
+        }
+
+        private void TriangulateCcw(
+            List<Vector2> poly,
+            List<Vector3> outVerts,
+            List<Vector2> outUvs,
+            List<int> outTris)
+        {
+            int n = poly.Count;
+            if (n < 3) return;
+
+            int baseVert = outVerts.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 p = poly[i];
+                outVerts.Add(new Vector3(p.x, p.y, 0f));
+                outUvs.Add(p * _textureScale);
+            }
+
+            var indices = new List<int>(n);
+            for (int i = 0; i < n; i++) indices.Add(i);
+
+            int guard = n * n;
+            int cursor = 0;
+            while (indices.Count > 3 && guard-- > 0)
+            {
+                int count = indices.Count;
+                int prevIdx = (cursor - 1 + count) % count;
+                int currIdx = cursor % count;
+                int nextIdx = (cursor + 1) % count;
+
+                int iPrev = indices[prevIdx];
+                int iCurr = indices[currIdx];
+                int iNext = indices[nextIdx];
+
+                if (IsEar(poly, indices, iPrev, iCurr, iNext))
+                {
+                    outTris.Add(baseVert + iPrev);
+                    outTris.Add(baseVert + iCurr);
+                    outTris.Add(baseVert + iNext);
+                    indices.RemoveAt(currIdx);
+                    cursor = currIdx % indices.Count;
+                }
+                else
+                {
+                    cursor = (cursor + 1) % count;
+                }
+            }
+
+            if (indices.Count == 3)
+            {
+                outTris.Add(baseVert + indices[0]);
+                outTris.Add(baseVert + indices[1]);
+                outTris.Add(baseVert + indices[2]);
+            }
+        }
+
+        private static bool IsEar(List<Vector2> poly, List<int> remaining, int iPrev, int iCurr, int iNext)
+        {
+            Vector2 a = poly[iPrev];
+            Vector2 b = poly[iCurr];
+            Vector2 c = poly[iNext];
+
+            // Must be a strictly convex CCW corner
+            if (Cross(a, b, c) <= 1e-6f) return false;
+
+            for (int i = 0; i < remaining.Count; i++)
+            {
+                int idx = remaining[i];
+                if (idx == iPrev || idx == iCurr || idx == iNext) continue;
+
+                Vector2 p = poly[idx];
+                if ((p - a).sqrMagnitude < 1e-6f
+                    || (p - b).sqrMagnitude < 1e-6f
+                    || (p - c).sqrMagnitude < 1e-6f)
+                {
+                    continue;
+                }
+
+                if (PointInTriangle(p, a, b, c)) return false;
+            }
+
+            return true;
+        }
+
+        private static float Cross(Vector2 a, Vector2 b, Vector2 c) =>
+            (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+        private static bool PointInTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float c1 = Cross(a, b, p);
+            float c2 = Cross(b, c, p);
+            float c3 = Cross(c, a, p);
+            return c1 >= -1e-6f && c2 >= -1e-6f && c3 >= -1e-6f;
+        }
+
+        private void OnDestroy()
+        {
+            Clear();
+        }
+
+        private void Clear()
+        {
+            for (int i = 0; i < _objects.Count; i++)
+            {
+                if (_objects[i] != null) Destroy(_objects[i]);
+            }
+
+            for (int i = 0; i < _meshes.Count; i++)
+            {
+                if (_meshes[i] != null) Destroy(_meshes[i]);
+            }
+
+            for (int i = 0; i < _materials.Count; i++)
+            {
+                if (_materials[i] != null) Destroy(_materials[i]);
+            }
+
+            _objects.Clear();
+            _meshes.Clear();
+            _materials.Clear();
+        }
+    }
+}
