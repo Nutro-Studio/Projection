@@ -55,9 +55,6 @@ namespace Presentation
                 _crisisEnabled, config, generatedMap.EdgeProvinceIds, SetupPhase.MilitantCapital);
             var interaction = new HudInteraction(session);
 
-            _hud.Initialize(session, interaction, crisisDirector);
-            _mapPresenter = new ProvinceMapPresenter(session, interaction, views);
-
             var edgeTarget = _mapRoot != null ? _mapRoot.gameObject : gameObject;
             var edgeRenderer = edgeTarget.GetComponent<MapEdgeRenderer>() ?? edgeTarget.AddComponent<MapEdgeRenderer>();
             edgeRenderer.BuildEdges(session.Provinces, views);
@@ -70,6 +67,9 @@ namespace Presentation
             }
 
             impassableRenderer.Build(generatedMap.Seeds, generatedMap.Positions, _terrainTiles);
+
+            _hud.Initialize(session, interaction, crisisDirector);
+            _mapPresenter = new ProvinceMapPresenter(session, interaction, views, impassableRenderer);
 
             var cameraFramer = GetComponent<CameraFramer>() ?? gameObject.AddComponent<CameraFramer>();
             cameraFramer.SetPointerOverUiCheck(_hud.IsPointerOverUi);

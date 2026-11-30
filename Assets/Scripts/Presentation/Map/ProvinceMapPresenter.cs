@@ -14,12 +14,18 @@ namespace Presentation.Map
         private readonly GameSession _session;
         private readonly HudInteraction _interaction;
         private readonly ProvinceView[] _views;
+        private readonly MapImpassableRenderer _impassableRenderer;
 
-        public ProvinceMapPresenter(GameSession session, HudInteraction interaction, ProvinceView[] views)
+        public ProvinceMapPresenter(
+            GameSession session,
+            HudInteraction interaction,
+            ProvinceView[] views,
+            MapImpassableRenderer impassableRenderer = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _interaction = interaction ?? throw new ArgumentNullException(nameof(interaction));
             _views = views ?? throw new ArgumentNullException(nameof(views));
+            _impassableRenderer = impassableRenderer;
 
             RefreshAllProvinces();
             ShowHighlights();
@@ -42,6 +48,8 @@ namespace Presentation.Map
             {
                 ShowProvince(_session.Provinces[i]);
             }
+
+            _impassableRenderer?.UpdateProvinceOwners(_session.Provinces);
         }
 
         private void ShowProvince(ProvinceState province)
@@ -49,6 +57,7 @@ namespace Presentation.Map
             var owner = _session.GetPlayer(province.OwnerId);
             var color = owner == null ? PlayerPalette.Neutral : PlayerPalette.ForPlayerId(owner.PlayerId);
             _views[province.Id].ShowState(province, color, owner != null, _session.CurrentPlayer.PlayerId);
+            _impassableRenderer?.UpdateProvinceOwners(_session.Provinces);
         }
 
         private void ShowHighlights()

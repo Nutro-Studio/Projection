@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Core.Board;
 using Core.Setup;
 using UnityEngine;
 
@@ -40,10 +41,24 @@ namespace Presentation.Map
         [SerializeField] private float _fogNoiseScale = 0.14f;
         [SerializeField] private Vector2 _fogWindSpeed = new(0.22f, 0.10f);
 
+        [Header("Player Realm Borders")]
+        [SerializeField] private float _borderSolidWidth = 0.22f;
+        [SerializeField] private float _borderGradientWidth = 1.15f;
+        [SerializeField] private float _borderGradientAlpha = 0.52f;
+
         private readonly List<GameObject> _objects = new();
         private readonly List<Mesh> _meshes = new();
         private readonly List<Material> _materials = new();
         private Texture2DArray _terrainTexArray;
+
+        private const int SdfResolution = 128;
+        private readonly List<(IReadOnlyList<int> FaceProvinceIds, float[] Sdf)> _lakeSdfs = new();
+        private float[] _outerSdf;
+        private Vector4 _sdfBounds;
+        private Texture2D _shoreSdfTex;
+        private Material _borderMaterial;
+        private readonly float[] _provinceOwners = new float[21];
+        private int _lastEnclosedLakeMask = -1;
 
         public void ConfigureTextures(Texture2D interiorTexture, Texture2D outerTexture)
         {
@@ -61,6 +76,8 @@ namespace Presentation.Map
 
             var faces = PlanarFaceExtractor.Extract(seeds, positions);
             var beachPolygons = new List<List<Vector2>>();
+            List<Vector2> outerShorelineCcw = null;
+            var lakeEntries = new List<(IReadOnlyList<int> FaceIds, List<Vector2> Poly)>();
 
             if (faces.OuterBoundary.Count >= 3)
             {
@@ -71,6 +88,7 @@ namespace Presentation.Map
 
                 if (roundedHoleCcw.Count >= 3)
                 {
+                    outerShorelineCcw = roundedHoleCcw;
                     beachPolygons.Add(roundedHoleCcw);
 
                     var passableMesh = BuildPassableLandMesh(roundedHoleCcw);
@@ -82,7 +100,7 @@ namespace Presentation.Map
                     var outerMesh = BuildOuterMeshFromRoundedHole(roundedHoleCcw);
                     if (outerMesh != null)
                     {
-                        CreateWaterLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -4, 0.25f, isLake: false);
+                        CreateWaterLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -5, 0.25f, isLake: false);
                     }
 
                     var fogMesh = BuildOuterFogMesh(holeCcw);
@@ -95,10 +113,10 @@ namespace Presentation.Map
 
             if (faces.InteriorImpassableFaces.Count > 0)
             {
-                var interiorMesh = BuildInteriorMesh(faces.InteriorImpassableFaces, positions, beachPolygons);
+                var interiorMesh = BuildInteriorMesh(faces.InteriorImpassableFaces, positions, beachPolygons, lakeEntries);
                 if (interiorMesh != null)
                 {
-                    CreateWaterLayerObject("InteriorImpassable", interiorMesh, _interiorColor, _interiorTexture, -3, 0.20f, isLake: true);
+                    CreateWaterLayerObject("InteriorImpassable", interiorMesh, _interiorColor, _interiorTexture, -4, 0.20f, isLake: true);
                 }
             }
 
@@ -107,7 +125,18 @@ namespace Presentation.Map
                 var beachMesh = BuildBeachMesh(beachPolygons);
                 if (beachMesh != null)
                 {
-                    CreateLayerObject("Beaches", beachMesh, _beachColor, _beachTexture, -2, 0.15f);
+                    CreateLayerObject("Beaches", beachMesh, _beachColor, _beachTexture, -3, 0.15f);
+                }
+            }
+
+            if (outerShorelineCcw != null)
+            {
+                InitializeShoreSdfs(outerShorelineCcw, lakeEntries);
+                var borderMesh = BuildPassableLandMesh(outerShorelineCcw);
+                if (borderMesh != null)
+                {
+                    borderMesh.name = "PlayerBordersMesh";
+                    CreatePlayerBordersObject(borderMesh, positions);
                 }
             }
         }
@@ -198,7 +227,8 @@ namespace Presentation.Map
         private Mesh BuildInteriorMesh(
             IReadOnlyList<IReadOnlyList<int>> interiorFaces,
             IReadOnlyList<MapPoint> positions,
-            List<List<Vector2>> beachPolygons)
+            List<List<Vector2>> beachPolygons,
+            List<(IReadOnlyList<int> FaceIds, List<Vector2> Poly)> lakeEntries)
         {
             var vertices = new List<Vector3>();
             var uvs = new List<Vector2>();
@@ -215,6 +245,7 @@ namespace Presentation.Map
                 if (rounded.Count >= 3)
                 {
                     beachPolygons.Add(rounded);
+                    lakeEntries.Add((interiorFaces[f], rounded));
                     TriangulateCcw(rounded, vertices, uvs, triangles);
                 }
             }
@@ -370,7 +401,7 @@ namespace Presentation.Map
             }
 
             mr.sharedMaterial = mat;
-            mr.sortingOrder = -5;
+            mr.sortingOrder = -6;
 
             _objects.Add(go);
             _meshes.Add(mesh);
@@ -1072,6 +1103,225 @@ namespace Presentation.Map
             Clear();
         }
 
+        public void UpdateProvinceOwners(IReadOnlyList<ProvinceState> provinces)
+        {
+            if (_borderMaterial == null || provinces == null) return;
+
+            int count = Mathf.Min(provinces.Count, 21);
+            for (int i = 0; i < count; i++)
+            {
+                int ownerId = provinces[i].OwnerId;
+                _provinceOwners[i] = ownerId > 0 ? ownerId : 0f;
+            }
+
+            _borderMaterial.SetFloatArray("_ProvinceOwners", _provinceOwners);
+
+            int enclosedMask = 0;
+            for (int k = 0; k < _lakeSdfs.Count && k < 31; k++)
+            {
+                if (IsLakeFullyEnclosed(_lakeSdfs[k].FaceProvinceIds, provinces))
+                {
+                    enclosedMask |= 1 << k;
+                }
+            }
+
+            if (enclosedMask != _lastEnclosedLakeMask)
+            {
+                _lastEnclosedLakeMask = enclosedMask;
+                RebuildShoreSdfTexture(enclosedMask);
+            }
+        }
+
+        private void InitializeShoreSdfs(
+            List<Vector2> outerShoreCcw,
+            List<(IReadOnlyList<int> FaceIds, List<Vector2> Poly)> lakes)
+        {
+            _lakeSdfs.Clear();
+            _lastEnclosedLakeMask = -1;
+
+            Vector2 min = outerShoreCcw[0];
+            Vector2 max = outerShoreCcw[0];
+            for (int i = 1; i < outerShoreCcw.Count; i++)
+            {
+                min = Vector2.Min(min, outerShoreCcw[i]);
+                max = Vector2.Max(max, outerShoreCcw[i]);
+            }
+
+            min -= Vector2.one * 2f;
+            max += Vector2.one * 2f;
+            Vector2 size = Vector2.Max(max - min, Vector2.one);
+            _sdfBounds = new Vector4(min.x, min.y, 1f / size.x, 1f / size.y);
+
+            int totalPixels = SdfResolution * SdfResolution;
+            _outerSdf = new float[totalPixels];
+
+            for (int k = 0; k < lakes.Count; k++)
+            {
+                _lakeSdfs.Add((lakes[k].FaceIds, new float[totalPixels]));
+            }
+
+            for (int y = 0; y < SdfResolution; y++)
+            {
+                float py = min.y + ((y + 0.5f) / SdfResolution) * size.y;
+                for (int x = 0; x < SdfResolution; x++)
+                {
+                    float px = min.x + ((x + 0.5f) / SdfResolution) * size.x;
+                    int idx = y * SdfResolution + x;
+                    var p = new Vector2(px, py);
+
+                    _outerSdf[idx] = SignedDistanceToCcwPolygon(p, outerShoreCcw);
+                    for (int k = 0; k < lakes.Count; k++)
+                    {
+                        // Positive outside lake (on passable land), negative inside lake
+                        _lakeSdfs[k].Sdf[idx] = -SignedDistanceToCcwPolygon(p, lakes[k].Poly);
+                    }
+                }
+            }
+
+            _shoreSdfTex = new Texture2D(SdfResolution, SdfResolution, TextureFormat.RGBAFloat, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+        }
+
+        private void RebuildShoreSdfTexture(int enclosedMask)
+        {
+            if (_shoreSdfTex == null || _outerSdf == null) return;
+
+            int totalPixels = SdfResolution * SdfResolution;
+            var colors = new Color[totalPixels];
+
+            for (int i = 0; i < totalPixels; i++)
+            {
+                float dOuter = _outerSdf[i];
+                float dActiveLake = 100f;
+                float dAnyLake = 100f;
+
+                for (int k = 0; k < _lakeSdfs.Count; k++)
+                {
+                    float dLake = _lakeSdfs[k].Sdf[i];
+                    if (dLake < dAnyLake) dAnyLake = dLake;
+
+                    bool isEnclosed = (enclosedMask & (1 << k)) != 0;
+                    if (!isEnclosed && dLake < dActiveLake)
+                    {
+                        dActiveLake = dLake;
+                    }
+                }
+
+                float activeShoreDist = Mathf.Min(dOuter, dActiveLake);
+                float landMaskDist = Mathf.Min(dOuter, dAnyLake);
+                colors[i] = new Color(activeShoreDist, landMaskDist, 0f, 1f);
+            }
+
+            _shoreSdfTex.SetPixels(colors);
+            _shoreSdfTex.Apply(false, false);
+        }
+
+        private void CreatePlayerBordersObject(Mesh mesh, IReadOnlyList<MapPoint> positions)
+        {
+            var borderShader = Shader.Find("Projection/PlayerRealmBorders");
+            if (borderShader == null)
+            {
+                Destroy(mesh);
+                return;
+            }
+
+            var go = new GameObject("PlayerBorders");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, 0.12f);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+
+            var mr = go.AddComponent<MeshRenderer>();
+            _borderMaterial = new Material(borderShader);
+            int count = Mathf.Min(positions.Count, 21);
+
+            _borderMaterial.SetFloat("_CoreRadius", _provinceCoreRadius);
+            _borderMaterial.SetFloat("_NoiseStrength", _borderNoiseStrength);
+            _borderMaterial.SetFloat("_SolidWidth", _borderSolidWidth);
+            _borderMaterial.SetFloat("_GradientWidth", _borderGradientWidth);
+            _borderMaterial.SetFloat("_GradientAlpha", _borderGradientAlpha);
+            _borderMaterial.SetInt("_ProvinceCount", count);
+            _borderMaterial.SetVector("_SdfBounds", _sdfBounds);
+            _borderMaterial.SetTexture("_ShoreSdfTex", _shoreSdfTex);
+
+            var posArray = new Vector4[21];
+            for (int i = 0; i < count; i++)
+            {
+                posArray[i] = new Vector4(positions[i].X, positions[i].Y, 0f, 0f);
+            }
+
+            _borderMaterial.SetVectorArray("_ProvincePositions", posArray);
+            _borderMaterial.SetFloatArray("_ProvinceOwners", _provinceOwners);
+
+            var borderColors = new Vector4[10];
+            var fillColors = new Vector4[10];
+            for (int pid = 1; pid <= 9; pid++)
+            {
+                Color cBorder = PlayerPalette.ForPlayerId(pid);
+                Color cFill = PlayerPalette.ComplementaryForPlayerId(pid);
+                borderColors[pid] = new Vector4(cBorder.r, cBorder.g, cBorder.b, 1f);
+                fillColors[pid] = new Vector4(cFill.r, cFill.g, cFill.b, 1f);
+            }
+
+            _borderMaterial.SetVectorArray("_PlayerBorderColors", borderColors);
+            _borderMaterial.SetVectorArray("_PlayerFillColors", fillColors);
+
+            mr.sharedMaterial = _borderMaterial;
+            mr.sortingOrder = -2;
+
+            _objects.Add(go);
+            _meshes.Add(mesh);
+            _materials.Add(_borderMaterial);
+        }
+
+        private static bool IsLakeFullyEnclosed(IReadOnlyList<int> faceProvinceIds, IReadOnlyList<ProvinceState> provinces)
+        {
+            if (faceProvinceIds == null || faceProvinceIds.Count == 0) return false;
+
+            int firstOwner = provinces[faceProvinceIds[0]].OwnerId;
+            if (firstOwner <= 0) return false;
+
+            for (int i = 1; i < faceProvinceIds.Count; i++)
+            {
+                if (provinces[faceProvinceIds[i]].OwnerId != firstOwner) return false;
+            }
+
+            return true;
+        }
+
+        private static float SignedDistanceToCcwPolygon(Vector2 p, List<Vector2> poly)
+        {
+            int n = poly.Count;
+            float minDistSq = float.MaxValue;
+            bool inside = false;
+
+            for (int i = 0, j = n - 1; i < n; j = i++)
+            {
+                Vector2 a = poly[j];
+                Vector2 b = poly[i];
+
+                if (((a.y > p.y) != (b.y > p.y))
+                    && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y + 1e-12f) + a.x))
+                {
+                    inside = !inside;
+                }
+
+                Vector2 ab = b - a;
+                float lenSq = ab.sqrMagnitude;
+                float t = lenSq > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq) : 0f;
+                Vector2 proj = a + ab * t;
+                float dSq = (p - proj).sqrMagnitude;
+                if (dSq < minDistSq) minDistSq = dSq;
+            }
+
+            float dist = Mathf.Sqrt(minDistSq);
+            return inside ? dist : -dist;
+        }
+
         private void Clear()
         {
             for (int i = 0; i < _objects.Count; i++)
@@ -1094,6 +1344,17 @@ namespace Presentation.Map
                 Destroy(_terrainTexArray);
                 _terrainTexArray = null;
             }
+
+            if (_shoreSdfTex != null)
+            {
+                Destroy(_shoreSdfTex);
+                _shoreSdfTex = null;
+            }
+
+            _borderMaterial = null;
+            _outerSdf = null;
+            _lakeSdfs.Clear();
+            _lastEnclosedLakeMask = -1;
 
             _objects.Clear();
             _meshes.Clear();

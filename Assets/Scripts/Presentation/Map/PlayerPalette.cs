@@ -19,10 +19,29 @@ namespace Presentation.Map
             new(0.42f, 0.58f, 0.22f) // P9: Olive Lime
         };
 
+        private static readonly Color[] BorderGradientColors =
+        {
+            new(0.94f, 0.78f, 0.34f), // P1: Warm Gold
+            new(0.18f, 0.68f, 0.72f), // P2: Deep Turquoise
+            new(0.90f, 0.86f, 0.62f), // P3: Warm Cream
+            new(0.86f, 0.88f, 0.94f), // P4: Pale Silver
+            new(0.92f, 0.76f, 0.30f), // P5: Imperial Gold
+            new(0.24f, 0.56f, 0.64f), // P6: Slate Teal
+            new(0.92f, 0.62f, 0.38f), // P7: Soft Coral
+            new(0.94f, 0.82f, 0.48f), // P8: Soft Gold
+            new(0.88f, 0.74f, 0.38f)  // P9: Warm Ochre
+        };
+
         public static Color ForPlayerId(int playerId)
         {
             if (playerId <= 0) return Neutral;
             return PlayerColors[(playerId - 1) % PlayerColors.Length];
+        }
+
+        public static Color ComplementaryForPlayerId(int playerId)
+        {
+            if (playerId <= 0) return Neutral;
+            return BorderGradientColors[(playerId - 1) % BorderGradientColors.Length];
         }
     }
 }
