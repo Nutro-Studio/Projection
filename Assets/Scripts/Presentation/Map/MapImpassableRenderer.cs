@@ -26,7 +26,7 @@ namespace Presentation.Map
         [SerializeField] private float _outerIndentAmplitude = 0.55f;
         [SerializeField] private int _interiorBezierSamples = 10;
         [SerializeField] private int _outerSmoothingIterations = 2;
-        [SerializeField] private float _outerExtent = 120f;
+        [SerializeField] private float _outerExtent = 55f;
         [SerializeField] private float _textureScale = 0.15f;
         [SerializeField] private float _passableTextureScale = 0.22f;
         [SerializeField] private float _provinceCoreRadius = 2.2f;
@@ -38,8 +38,8 @@ namespace Presentation.Map
         [SerializeField] private float _fogFadeWidth = 3.8f;
         [SerializeField] private Color _fogLightColor = new(0.95f, 0.96f, 0.99f, 1f);
         [SerializeField] private Color _fogShadowColor = new(0.56f, 0.65f, 0.78f, 1f);
-        [SerializeField] private float _fogNoiseScale = 0.14f;
-        [SerializeField] private Vector2 _fogWindSpeed = new(0.22f, 0.10f);
+        [SerializeField] private float _fogNoiseScale = 0.032f;
+        [SerializeField] private Vector2 _fogWindSpeed = new(0.014f, 0.006f);
 
         [Header("Player Realm Borders")]
         [SerializeField] private float _borderSolidWidth = 0.22f;
@@ -51,14 +51,20 @@ namespace Presentation.Map
         private readonly List<Material> _materials = new();
         private Texture2DArray _terrainTexArray;
 
-        private const int SdfResolution = 128;
+        private const int SdfResolution = 96;
+        private const int BakedLayerResolution = 1024;
         private readonly List<(IReadOnlyList<int> FaceProvinceIds, float[] Sdf)> _lakeSdfs = new();
         private float[] _outerSdf;
         private Vector4 _sdfBounds;
+        private Vector4 _bakeBounds;
         private Texture2D _shoreSdfTex;
-        private Material _borderMaterial;
+        private Texture2D _cloudNoiseTex;
+        private RenderTexture _bakedPassableRT;
+        private RenderTexture _bakedBordersRT;
+        private Material _borderBakeMaterial;
         private readonly float[] _provinceOwners = new float[21];
         private int _lastEnclosedLakeMask = -1;
+        private bool _ownersDirty = true;
 
         public void ConfigureTextures(Texture2D interiorTexture, Texture2D outerTexture)
         {
@@ -90,12 +96,6 @@ namespace Presentation.Map
                 {
                     outerShorelineCcw = roundedHoleCcw;
                     beachPolygons.Add(roundedHoleCcw);
-
-                    var passableMesh = BuildPassableLandMesh(roundedHoleCcw);
-                    if (passableMesh != null)
-                    {
-                        CreatePassableLandObject(passableMesh, positions, terrainTiles);
-                    }
 
                     var outerMesh = BuildOuterMeshFromRoundedHole(roundedHoleCcw);
                     if (outerMesh != null)
@@ -132,7 +132,14 @@ namespace Presentation.Map
             if (outerShorelineCcw != null)
             {
                 InitializeShoreSdfs(outerShorelineCcw, lakeEntries);
-                var borderMesh = BuildPassableLandMesh(outerShorelineCcw);
+
+                var passableMesh = BuildPassableLandMesh(outerShorelineCcw, _sdfBounds);
+                if (passableMesh != null)
+                {
+                    CreatePassableLandObject(passableMesh, positions, terrainTiles);
+                }
+
+                var borderMesh = BuildPassableLandMesh(outerShorelineCcw, _sdfBounds);
                 if (borderMesh != null)
                 {
                     borderMesh.name = "PlayerBordersMesh";
@@ -337,7 +344,7 @@ namespace Presentation.Map
             return mesh;
         }
 
-        private Mesh BuildPassableLandMesh(List<Vector2> roundedOuterCcw)
+        private Mesh BuildPassableLandMesh(List<Vector2> roundedOuterCcw, Vector4 sdfBounds)
         {
             var vertices = new List<Vector3>(roundedOuterCcw.Count);
             var uvs = new List<Vector2>(roundedOuterCcw.Count);
@@ -345,6 +352,13 @@ namespace Presentation.Map
 
             TriangulateCcw(roundedOuterCcw, vertices, uvs, triangles);
             if (triangles.Count == 0) return null;
+
+            // Map world-space vertices to [0..1] UVs matching the baked continent RenderTextures
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                Vector3 v = vertices[i];
+                uvs[i] = new Vector2((v.x - sdfBounds.x) * sdfBounds.z, (v.y - sdfBounds.y) * sdfBounds.w);
+            }
 
             var mesh = new Mesh { name = "PassableLandMesh" };
             mesh.SetVertices(vertices);
@@ -373,16 +387,18 @@ namespace Presentation.Map
             if (blendShader != null && SystemInfo.supports2DArrayTextures)
             {
                 int count = Mathf.Min(positions.Count, 21);
-                _terrainTexArray = BuildTerrainTextureArray(count, terrainTiles);
+                var texArray = BuildTerrainTextureArray(count, terrainTiles);
 
-                mat = new Material(blendShader);
-                mat.SetColor("_Color", _passableLandTint);
-                mat.SetFloat("_TextureScale", _passableTextureScale);
-                mat.SetFloat("_CoreRadius", _provinceCoreRadius);
-                mat.SetFloat("_BlendFalloff", _blendFalloff);
-                mat.SetFloat("_NoiseStrength", _borderNoiseStrength);
-                mat.SetInt("_ProvinceCount", count);
-                mat.SetTexture("_TerrainTexArray", _terrainTexArray);
+                var bakeMat = new Material(blendShader);
+                bakeMat.SetColor("_Color", _passableLandTint);
+                bakeMat.SetFloat("_TextureScale", _passableTextureScale);
+                bakeMat.SetFloat("_CoreRadius", _provinceCoreRadius);
+                bakeMat.SetFloat("_BlendFalloff", _blendFalloff);
+                bakeMat.SetFloat("_NoiseStrength", _borderNoiseStrength);
+                bakeMat.SetInt("_ProvinceCount", count);
+                bakeMat.SetVector("_BakeBounds", _bakeBounds);
+                bakeMat.SetFloat("_UseBakeUv", 1f);
+                bakeMat.SetTexture("_TerrainTexArray", texArray);
 
                 var posArray = new Vector4[21];
                 for (int i = 0; i < count; i++)
@@ -390,7 +406,26 @@ namespace Presentation.Map
                     posArray[i] = new Vector4(positions[i].X, positions[i].Y, 0f, 0f);
                 }
 
-                mat.SetVectorArray("_ProvincePositions", posArray);
+                bakeMat.SetVectorArray("_ProvincePositions", posArray);
+
+                _bakedPassableRT = new RenderTexture(BakedLayerResolution, BakedLayerResolution, 0, RenderTextureFormat.ARGB32)
+                {
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                var prevActive = RenderTexture.active;
+                RenderTexture.active = _bakedPassableRT;
+                GL.Clear(true, true, Color.clear);
+                RenderTexture.active = prevActive;
+                Graphics.Blit(null, _bakedPassableRT, bakeMat);
+
+                Destroy(bakeMat);
+                Destroy(texArray);
+
+                mat = new Material(Shader.Find("Sprites/Default"))
+                {
+                    mainTexture = _bakedPassableRT
+                };
             }
             else
             {
@@ -474,16 +509,14 @@ namespace Presentation.Map
         }
 
         /// <summary>
-        /// Dilates opaque sprite pixels into any transparent border/corner regions (e.g. hexagon sprites)
-        /// and forces full alpha so tiled terrain blending never produces transparent holes.
+        /// Single-pass BFS dilation of opaque sprite pixels into transparent border/corner regions
+        /// so tiled terrain blending never produces transparent holes.
         /// </summary>
         private static void FillTransparentPixelsOpaque(Color32[] pixels, int width, int height, Color32 fallback)
         {
             int count = width * height;
             var filled = new bool[count];
-            var nextPixels = new Color32[count];
-            var nextFilled = new bool[count];
-            int remaining = 0;
+            var queue = new Queue<int>(count / 2);
 
             for (int i = 0; i < count; i++)
             {
@@ -491,70 +524,40 @@ namespace Presentation.Map
                 {
                     pixels[i].a = 255;
                     filled[i] = true;
+                    queue.Enqueue(i);
                 }
-                else
-                {
-                    remaining++;
-                }
-
-                nextPixels[i] = pixels[i];
-                nextFilled[i] = filled[i];
             }
 
-            int maxPasses = Mathf.Max(width, height);
-            for (int pass = 0; pass < maxPasses && remaining > 0; pass++)
+            if (queue.Count == 0)
             {
-                bool anyProgress = false;
-                for (int y = 0; y < height; y++)
+                for (int i = 0; i < count; i++) pixels[i] = fallback;
+                return;
+            }
+
+            while (queue.Count > 0)
+            {
+                int idx = queue.Dequeue();
+                int x = idx % width;
+                int y = idx / width;
+                Color32 src = pixels[idx];
+
+                for (int dy = -1; dy <= 1; dy++)
                 {
-                    for (int x = 0; x < width; x++)
+                    int ny = y + dy;
+                    if (ny < 0 || ny >= height) continue;
+                    for (int dx = -1; dx <= 1; dx++)
                     {
-                        int idx = y * width + x;
-                        if (filled[idx]) continue;
+                        if (dx == 0 && dy == 0) continue;
+                        int nx = x + dx;
+                        if (nx < 0 || nx >= width) continue;
 
-                        int r = 0, g = 0, b = 0, samples = 0;
-                        for (int dy = -1; dy <= 1; dy++)
-                        {
-                            int ny = y + dy;
-                            if (ny < 0 || ny >= height) continue;
-                            for (int dx = -1; dx <= 1; dx++)
-                            {
-                                int nx = x + dx;
-                                if (nx < 0 || nx >= width) continue;
-                                int nIdx = ny * width + nx;
-                                if (!filled[nIdx]) continue;
+                        int nIdx = ny * width + nx;
+                        if (filled[nIdx]) continue;
 
-                                r += pixels[nIdx].r;
-                                g += pixels[nIdx].g;
-                                b += pixels[nIdx].b;
-                                samples++;
-                            }
-                        }
-
-                        if (samples > 0)
-                        {
-                            nextPixels[idx] = new Color32((byte)(r / samples), (byte)(g / samples), (byte)(b / samples), 255);
-                            nextFilled[idx] = true;
-                            remaining--;
-                            anyProgress = true;
-                        }
+                        filled[nIdx] = true;
+                        pixels[nIdx] = src;
+                        queue.Enqueue(nIdx);
                     }
-                }
-
-                System.Array.Copy(nextPixels, pixels, count);
-                System.Array.Copy(nextFilled, filled, count);
-                if (!anyProgress) break;
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                if (!filled[i])
-                {
-                    pixels[i] = fallback;
-                }
-                else
-                {
-                    pixels[i].a = 255;
                 }
             }
         }
@@ -719,7 +722,9 @@ namespace Presentation.Map
             Material mat;
             if (fogShader != null)
             {
+                _cloudNoiseTex = BuildSeamlessCloudNoiseTexture(256);
                 mat = new Material(fogShader);
+                mat.SetTexture("_CloudNoiseTex", _cloudNoiseTex);
                 mat.SetColor("_CloudLightColor", _fogLightColor);
                 mat.SetColor("_CloudShadowColor", _fogShadowColor);
                 mat.SetFloat("_NoiseScale", _fogNoiseScale);
@@ -739,6 +744,90 @@ namespace Presentation.Map
             _objects.Add(go);
             _meshes.Add(mesh);
             _materials.Add(mat);
+        }
+
+        private static Texture2D BuildSeamlessCloudNoiseTexture(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float v = (float)y / size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / size;
+                    float baseCloud = PeriodicFbm(u, v, 6, 4, 17);
+                    float detailPuffs = PeriodicFbm(u, v, 14, 3, 53);
+                    float warpX = PeriodicFbm(u, v, 4, 3, 97);
+                    float warpY = PeriodicFbm(u, v, 4, 3, 131);
+
+                    pixels[y * size + x] = new Color32(
+                        (byte)(Mathf.Clamp01(baseCloud) * 255f),
+                        (byte)(Mathf.Clamp01(detailPuffs) * 255f),
+                        (byte)(Mathf.Clamp01(warpX) * 255f),
+                        (byte)(Mathf.Clamp01(warpY) * 255f));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static float PeriodicFbm(float u, float v, int basePeriod, int octaves, int seedOffset)
+        {
+            float total = 0f;
+            float amp = 0.5f;
+            float norm = 0f;
+            int period = basePeriod;
+
+            for (int o = 0; o < octaves; o++)
+            {
+                total += PeriodicValueNoise(u * period, v * period, period, seedOffset + o * 31) * amp;
+                norm += amp;
+                period *= 2;
+                amp *= 0.5f;
+            }
+
+            return norm > 0f ? total / norm : 0f;
+        }
+
+        private static float PeriodicValueNoise(float x, float y, int period, int seed)
+        {
+            int ix = Mathf.FloorToInt(x);
+            int iy = Mathf.FloorToInt(y);
+            float fx = x - ix;
+            float fy = y - iy;
+            float ux = fx * fx * (3f - 2f * fx);
+            float uy = fy * fy * (3f - 2f * fy);
+
+            int x0 = ((ix % period) + period) % period;
+            int y0 = ((iy % period) + period) % period;
+            int x1 = (x0 + 1) % period;
+            int y1 = (y0 + 1) % period;
+
+            float a = HashInt(x0, y0, seed);
+            float b = HashInt(x1, y0, seed);
+            float c = HashInt(x0, y1, seed);
+            float d = HashInt(x1, y1, seed);
+
+            return Mathf.Lerp(Mathf.Lerp(a, b, ux), Mathf.Lerp(c, d, ux), uy);
+        }
+
+        private static float HashInt(int x, int y, int seed)
+        {
+            unchecked
+            {
+                int h = x * 374761393 + y * 668265263 + seed * 1442695041;
+                h = (h ^ (h >> 13)) * 1274126177;
+                h ^= h >> 16;
+                return (h & 0x7FFFFFFF) / 2147483647f;
+            }
         }
 
         private static List<Vector2> ExtractPoints(IReadOnlyList<int> cycle, IReadOnlyList<MapPoint> positions)
@@ -1105,16 +1194,20 @@ namespace Presentation.Map
 
         public void UpdateProvinceOwners(IReadOnlyList<ProvinceState> provinces)
         {
-            if (_borderMaterial == null || provinces == null) return;
+            if (_borderBakeMaterial == null || _bakedBordersRT == null || provinces == null) return;
 
             int count = Mathf.Min(provinces.Count, 21);
+            bool changed = _ownersDirty;
             for (int i = 0; i < count; i++)
             {
                 int ownerId = provinces[i].OwnerId;
-                _provinceOwners[i] = ownerId > 0 ? ownerId : 0f;
+                float nextOwner = ownerId > 0 ? ownerId : 0f;
+                if (!Mathf.Approximately(_provinceOwners[i], nextOwner))
+                {
+                    _provinceOwners[i] = nextOwner;
+                    changed = true;
+                }
             }
-
-            _borderMaterial.SetFloatArray("_ProvinceOwners", _provinceOwners);
 
             int enclosedMask = 0;
             for (int k = 0; k < _lakeSdfs.Count && k < 31; k++)
@@ -1129,6 +1222,18 @@ namespace Presentation.Map
             {
                 _lastEnclosedLakeMask = enclosedMask;
                 RebuildShoreSdfTexture(enclosedMask);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                _ownersDirty = false;
+                _borderBakeMaterial.SetFloatArray("_ProvinceOwners", _provinceOwners);
+                var prevActive = RenderTexture.active;
+                RenderTexture.active = _bakedBordersRT;
+                GL.Clear(true, true, Color.clear);
+                RenderTexture.active = prevActive;
+                Graphics.Blit(null, _bakedBordersRT, _borderBakeMaterial);
             }
         }
 
@@ -1138,6 +1243,7 @@ namespace Presentation.Map
         {
             _lakeSdfs.Clear();
             _lastEnclosedLakeMask = -1;
+            _ownersDirty = true;
 
             Vector2 min = outerShoreCcw[0];
             Vector2 max = outerShoreCcw[0];
@@ -1151,6 +1257,7 @@ namespace Presentation.Map
             max += Vector2.one * 2f;
             Vector2 size = Vector2.Max(max - min, Vector2.one);
             _sdfBounds = new Vector4(min.x, min.y, 1f / size.x, 1f / size.y);
+            _bakeBounds = new Vector4(min.x, min.y, size.x, size.y);
 
             int totalPixels = SdfResolution * SdfResolution;
             _outerSdf = new float[totalPixels];
@@ -1236,17 +1343,19 @@ namespace Presentation.Map
             mf.sharedMesh = mesh;
 
             var mr = go.AddComponent<MeshRenderer>();
-            _borderMaterial = new Material(borderShader);
+            _borderBakeMaterial = new Material(borderShader);
             int count = Mathf.Min(positions.Count, 21);
 
-            _borderMaterial.SetFloat("_CoreRadius", _provinceCoreRadius);
-            _borderMaterial.SetFloat("_NoiseStrength", _borderNoiseStrength);
-            _borderMaterial.SetFloat("_SolidWidth", _borderSolidWidth);
-            _borderMaterial.SetFloat("_GradientWidth", _borderGradientWidth);
-            _borderMaterial.SetFloat("_GradientAlpha", _borderGradientAlpha);
-            _borderMaterial.SetInt("_ProvinceCount", count);
-            _borderMaterial.SetVector("_SdfBounds", _sdfBounds);
-            _borderMaterial.SetTexture("_ShoreSdfTex", _shoreSdfTex);
+            _borderBakeMaterial.SetFloat("_CoreRadius", _provinceCoreRadius);
+            _borderBakeMaterial.SetFloat("_NoiseStrength", _borderNoiseStrength);
+            _borderBakeMaterial.SetFloat("_SolidWidth", _borderSolidWidth);
+            _borderBakeMaterial.SetFloat("_GradientWidth", _borderGradientWidth);
+            _borderBakeMaterial.SetFloat("_GradientAlpha", _borderGradientAlpha);
+            _borderBakeMaterial.SetInt("_ProvinceCount", count);
+            _borderBakeMaterial.SetVector("_SdfBounds", _sdfBounds);
+            _borderBakeMaterial.SetVector("_BakeBounds", _bakeBounds);
+            _borderBakeMaterial.SetFloat("_UseBakeUv", 1f);
+            _borderBakeMaterial.SetTexture("_ShoreSdfTex", _shoreSdfTex);
 
             var posArray = new Vector4[21];
             for (int i = 0; i < count; i++)
@@ -1254,8 +1363,8 @@ namespace Presentation.Map
                 posArray[i] = new Vector4(positions[i].X, positions[i].Y, 0f, 0f);
             }
 
-            _borderMaterial.SetVectorArray("_ProvincePositions", posArray);
-            _borderMaterial.SetFloatArray("_ProvinceOwners", _provinceOwners);
+            _borderBakeMaterial.SetVectorArray("_ProvincePositions", posArray);
+            _borderBakeMaterial.SetFloatArray("_ProvinceOwners", _provinceOwners);
 
             var borderColors = new Vector4[10];
             var fillColors = new Vector4[10];
@@ -1267,15 +1376,26 @@ namespace Presentation.Map
                 fillColors[pid] = new Vector4(cFill.r, cFill.g, cFill.b, 1f);
             }
 
-            _borderMaterial.SetVectorArray("_PlayerBorderColors", borderColors);
-            _borderMaterial.SetVectorArray("_PlayerFillColors", fillColors);
+            _borderBakeMaterial.SetVectorArray("_PlayerBorderColors", borderColors);
+            _borderBakeMaterial.SetVectorArray("_PlayerFillColors", fillColors);
 
-            mr.sharedMaterial = _borderMaterial;
+            _bakedBordersRT = new RenderTexture(BakedLayerResolution, BakedLayerResolution, 0, RenderTextureFormat.ARGB32)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var displayMat = new Material(Shader.Find("Sprites/Default"))
+            {
+                mainTexture = _bakedBordersRT
+            };
+            mr.sharedMaterial = displayMat;
             mr.sortingOrder = -2;
 
             _objects.Add(go);
             _meshes.Add(mesh);
-            _materials.Add(_borderMaterial);
+            _materials.Add(displayMat);
+            _materials.Add(_borderBakeMaterial);
         }
 
         private static bool IsLakeFullyEnclosed(IReadOnlyList<int> faceProvinceIds, IReadOnlyList<ProvinceState> provinces)
@@ -1351,10 +1471,31 @@ namespace Presentation.Map
                 _shoreSdfTex = null;
             }
 
-            _borderMaterial = null;
+            if (_cloudNoiseTex != null)
+            {
+                Destroy(_cloudNoiseTex);
+                _cloudNoiseTex = null;
+            }
+
+            if (_bakedPassableRT != null)
+            {
+                _bakedPassableRT.Release();
+                Destroy(_bakedPassableRT);
+                _bakedPassableRT = null;
+            }
+
+            if (_bakedBordersRT != null)
+            {
+                _bakedBordersRT.Release();
+                Destroy(_bakedBordersRT);
+                _bakedBordersRT = null;
+            }
+
+            _borderBakeMaterial = null;
             _outerSdf = null;
             _lakeSdfs.Clear();
             _lastEnclosedLakeMask = -1;
+            _ownersDirty = true;
 
             _objects.Clear();
             _meshes.Clear();

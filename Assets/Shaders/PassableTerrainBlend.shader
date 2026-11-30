@@ -35,6 +35,7 @@ Shader "Projection/PassableTerrainBlend"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float2 uv : TEXCOORD0;
             };
 
             struct Varyings
@@ -53,6 +54,8 @@ Shader "Projection/PassableTerrainBlend"
                 float _BlendFalloff;
                 float _NoiseStrength;
                 int _ProvinceCount;
+                float4 _BakeBounds; // xy = minXY, zw = sizeXY
+                float _UseBakeUv;
             CBUFFER_END
 
             float4 _ProvincePositions[21];
@@ -96,7 +99,9 @@ Shader "Projection/PassableTerrainBlend"
             {
                 Varyings OUT;
                 OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
-                OUT.worldXY = TransformObjectToWorld(IN.positionOS.xyz).xy;
+                OUT.worldXY = _UseBakeUv > 0.5
+                    ? (_BakeBounds.xy + IN.uv * _BakeBounds.zw)
+                    : TransformObjectToWorld(IN.positionOS.xyz).xy;
                 return OUT;
             }
 

@@ -19,7 +19,7 @@ Shader "Projection/PlayerRealmBorders"
             "RenderPipeline" = "UniversalPipeline"
         }
 
-        Blend SrcAlpha OneMinusSrcAlpha
+        Blend Off
         Cull Off
         ZWrite Off
 
@@ -35,6 +35,7 @@ Shader "Projection/PlayerRealmBorders"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float2 uv : TEXCOORD0;
             };
 
             struct Varyings
@@ -54,6 +55,8 @@ Shader "Projection/PlayerRealmBorders"
                 float _GradientAlpha;
                 int _ProvinceCount;
                 float4 _SdfBounds; // xy = minXY, zw = 1 / sizeXY
+                float4 _BakeBounds; // xy = minXY, zw = sizeXY
+                float _UseBakeUv;
             CBUFFER_END
 
             float4 _ProvincePositions[21];
@@ -100,7 +103,9 @@ Shader "Projection/PlayerRealmBorders"
             {
                 Varyings OUT;
                 OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
-                OUT.worldXY = TransformObjectToWorld(IN.positionOS.xyz).xy;
+                OUT.worldXY = _UseBakeUv > 0.5
+                    ? (_BakeBounds.xy + IN.uv * _BakeBounds.zw)
+                    : TransformObjectToWorld(IN.positionOS.xyz).xy;
                 return OUT;
             }
 
