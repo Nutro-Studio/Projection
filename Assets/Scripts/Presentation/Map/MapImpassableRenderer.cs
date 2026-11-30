@@ -12,6 +12,7 @@ namespace Presentation.Map
     {
         [SerializeField] private Color _interiorColor = new(0.16f, 0.72f, 0.80f, 0.92f);
         [SerializeField] private Color _outerColor = new(0.10f, 0.24f, 0.30f, 1f);
+        [SerializeField] private Color _passableLandTint = new(0.82f, 0.86f, 0.78f, 1f);
         [SerializeField] private Texture2D _interiorTexture;
         [SerializeField] private Texture2D _outerTexture;
         [SerializeField] private float _interiorPadding = 1.25f;
@@ -19,10 +20,15 @@ namespace Presentation.Map
         [SerializeField] private int _smoothingIterations = 3;
         [SerializeField] private float _outerExtent = 120f;
         [SerializeField] private float _textureScale = 0.15f;
+        [SerializeField] private float _passableTextureScale = 0.22f;
+        [SerializeField] private float _provinceCoreRadius = 2.2f;
+        [SerializeField] private float _blendFalloff = 5.5f;
+        [SerializeField] private float _borderNoiseStrength = 1.4f;
 
         private readonly List<GameObject> _objects = new();
         private readonly List<Mesh> _meshes = new();
         private readonly List<Material> _materials = new();
+        private Texture2DArray _terrainTexArray;
 
         public void ConfigureTextures(Texture2D interiorTexture, Texture2D outerTexture)
         {
@@ -30,12 +36,37 @@ namespace Presentation.Map
             _outerTexture = outerTexture;
         }
 
-        public void Build(IReadOnlyList<ProvinceSeed> seeds, IReadOnlyList<MapPoint> positions)
+        public void Build(
+            IReadOnlyList<ProvinceSeed> seeds,
+            IReadOnlyList<MapPoint> positions,
+            IReadOnlyList<Sprite> terrainTiles = null)
         {
             Clear();
             if (seeds == null || positions == null || seeds.Count == 0) return;
 
             var faces = PlanarFaceExtractor.Extract(seeds, positions);
+
+            if (faces.OuterBoundary.Count >= 3)
+            {
+                var holeCcw = ExtractPoints(faces.OuterBoundary, positions);
+                var paddedHoleCcw = TryOutsetPolygon(holeCcw, _outerPadding);
+                var roundedHoleCcw = SmoothClosedPolygon(paddedHoleCcw, _smoothingIterations);
+
+                if (roundedHoleCcw.Count >= 3)
+                {
+                    var passableMesh = BuildPassableLandMesh(roundedHoleCcw);
+                    if (passableMesh != null)
+                    {
+                        CreatePassableLandObject(passableMesh, positions, terrainTiles);
+                    }
+
+                    var outerMesh = BuildOuterMeshFromRoundedHole(roundedHoleCcw);
+                    if (outerMesh != null)
+                    {
+                        CreateLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -3, 0.25f);
+                    }
+                }
+            }
 
             if (faces.InteriorImpassableFaces.Count > 0)
             {
@@ -43,15 +74,6 @@ namespace Presentation.Map
                 if (interiorMesh != null)
                 {
                     CreateLayerObject("InteriorImpassable", interiorMesh, _interiorColor, _interiorTexture, -2, 0.20f);
-                }
-            }
-
-            if (faces.OuterBoundary.Count >= 3)
-            {
-                var outerMesh = BuildOuterMesh(faces.OuterBoundary, positions);
-                if (outerMesh != null)
-                {
-                    CreateLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -3, 0.25f);
                 }
             }
         }
@@ -119,11 +141,230 @@ namespace Presentation.Map
             return mesh;
         }
 
-        private Mesh BuildOuterMesh(IReadOnlyList<int> outerBoundary, IReadOnlyList<MapPoint> positions)
+        private Mesh BuildPassableLandMesh(List<Vector2> roundedOuterCcw)
         {
-            var holeCcw = ExtractPoints(outerBoundary, positions);
-            var paddedHoleCcw = TryOutsetPolygon(holeCcw, _outerPadding);
-            var roundedHoleCcw = SmoothClosedPolygon(paddedHoleCcw, _smoothingIterations);
+            var vertices = new List<Vector3>(roundedOuterCcw.Count);
+            var uvs = new List<Vector2>(roundedOuterCcw.Count);
+            var triangles = new List<int>(roundedOuterCcw.Count * 3);
+
+            TriangulateCcw(roundedOuterCcw, vertices, uvs, triangles);
+            if (triangles.Count == 0) return null;
+
+            var mesh = new Mesh { name = "PassableLandMesh" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private void CreatePassableLandObject(
+            Mesh mesh,
+            IReadOnlyList<MapPoint> positions,
+            IReadOnlyList<Sprite> terrainTiles)
+        {
+            var go = new GameObject("PassableLand");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, 0.30f);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+
+            var mr = go.AddComponent<MeshRenderer>();
+            var blendShader = Shader.Find("Projection/PassableTerrainBlend");
+            Material mat;
+            if (blendShader != null && SystemInfo.supports2DArrayTextures)
+            {
+                int count = Mathf.Min(positions.Count, 21);
+                _terrainTexArray = BuildTerrainTextureArray(count, terrainTiles);
+
+                mat = new Material(blendShader);
+                mat.SetColor("_Color", _passableLandTint);
+                mat.SetFloat("_TextureScale", _passableTextureScale);
+                mat.SetFloat("_CoreRadius", _provinceCoreRadius);
+                mat.SetFloat("_BlendFalloff", _blendFalloff);
+                mat.SetFloat("_NoiseStrength", _borderNoiseStrength);
+                mat.SetInt("_ProvinceCount", count);
+                mat.SetTexture("_TerrainTexArray", _terrainTexArray);
+
+                var posArray = new Vector4[21];
+                for (int i = 0; i < count; i++)
+                {
+                    posArray[i] = new Vector4(positions[i].X, positions[i].Y, 0f, 0f);
+                }
+
+                mat.SetVectorArray("_ProvincePositions", posArray);
+            }
+            else
+            {
+                mat = new Material(Shader.Find("Sprites/Default"))
+                {
+                    color = _passableLandTint
+                };
+            }
+
+            mr.sharedMaterial = mat;
+            mr.sortingOrder = -4;
+
+            _objects.Add(go);
+            _meshes.Add(mesh);
+            _materials.Add(mat);
+        }
+
+        private static Texture2DArray BuildTerrainTextureArray(int provinceCount, IReadOnlyList<Sprite> terrainTiles)
+        {
+            const int tileSize = 64;
+            var array = new Texture2DArray(tileSize, tileSize, Mathf.Max(1, provinceCount), TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var rt = RenderTexture.GetTemporary(tileSize, tileSize, 0, RenderTextureFormat.ARGB32);
+            var scratch = new Texture2D(tileSize, tileSize, TextureFormat.RGBA32, false);
+            var prevActive = RenderTexture.active;
+
+            Color[] fallbackPalette =
+            {
+                new(0.46f, 0.62f, 0.36f, 1f),
+                new(0.56f, 0.64f, 0.38f, 1f),
+                new(0.64f, 0.60f, 0.40f, 1f),
+                new(0.42f, 0.56f, 0.42f, 1f),
+                new(0.52f, 0.58f, 0.44f, 1f)
+            };
+
+            for (int i = 0; i < provinceCount; i++)
+            {
+                Sprite sprite = null;
+                if (terrainTiles != null && terrainTiles.Count > 0)
+                {
+                    sprite = i < terrainTiles.Count && terrainTiles[i] != null
+                        ? terrainTiles[i]
+                        : terrainTiles[i % terrainTiles.Count];
+                }
+
+                Color32[] pixels;
+                if (sprite != null && sprite.texture != null)
+                {
+                    var tex = sprite.texture;
+                    var rect = sprite.textureRect;
+                    var scale = new Vector2(rect.width / tex.width, rect.height / tex.height);
+                    var offset = new Vector2(rect.x / tex.width, rect.y / tex.height);
+
+                    RenderTexture.active = rt;
+                    GL.Clear(true, true, Color.clear);
+                    Graphics.Blit(tex, rt, scale, offset);
+
+                    scratch.ReadPixels(new Rect(0, 0, tileSize, tileSize), 0, 0);
+                    pixels = scratch.GetPixels32();
+                    FillTransparentPixelsOpaque(pixels, tileSize, tileSize, fallbackPalette[i % fallbackPalette.Length]);
+                }
+                else
+                {
+                    Color32 c = fallbackPalette[i % fallbackPalette.Length];
+                    pixels = new Color32[tileSize * tileSize];
+                    for (int p = 0; p < pixels.Length; p++) pixels[p] = c;
+                }
+
+                array.SetPixels32(pixels, i);
+            }
+
+            array.Apply(false, true);
+            RenderTexture.active = prevActive;
+            RenderTexture.ReleaseTemporary(rt);
+            Destroy(scratch);
+            return array;
+        }
+
+        /// <summary>
+        /// Dilates opaque sprite pixels into any transparent border/corner regions (e.g. hexagon sprites)
+        /// and forces full alpha so tiled terrain blending never produces transparent holes.
+        /// </summary>
+        private static void FillTransparentPixelsOpaque(Color32[] pixels, int width, int height, Color32 fallback)
+        {
+            int count = width * height;
+            var filled = new bool[count];
+            var nextPixels = new Color32[count];
+            var nextFilled = new bool[count];
+            int remaining = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (pixels[i].a >= 128)
+                {
+                    pixels[i].a = 255;
+                    filled[i] = true;
+                }
+                else
+                {
+                    remaining++;
+                }
+
+                nextPixels[i] = pixels[i];
+                nextFilled[i] = filled[i];
+            }
+
+            int maxPasses = Mathf.Max(width, height);
+            for (int pass = 0; pass < maxPasses && remaining > 0; pass++)
+            {
+                bool anyProgress = false;
+                for (int y = 0; y < height; y++)
+                {
+                    for (int x = 0; x < width; x++)
+                    {
+                        int idx = y * width + x;
+                        if (filled[idx]) continue;
+
+                        int r = 0, g = 0, b = 0, samples = 0;
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            int ny = y + dy;
+                            if (ny < 0 || ny >= height) continue;
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = x + dx;
+                                if (nx < 0 || nx >= width) continue;
+                                int nIdx = ny * width + nx;
+                                if (!filled[nIdx]) continue;
+
+                                r += pixels[nIdx].r;
+                                g += pixels[nIdx].g;
+                                b += pixels[nIdx].b;
+                                samples++;
+                            }
+                        }
+
+                        if (samples > 0)
+                        {
+                            nextPixels[idx] = new Color32((byte)(r / samples), (byte)(g / samples), (byte)(b / samples), 255);
+                            nextFilled[idx] = true;
+                            remaining--;
+                            anyProgress = true;
+                        }
+                    }
+                }
+
+                System.Array.Copy(nextPixels, pixels, count);
+                System.Array.Copy(nextFilled, filled, count);
+                if (!anyProgress) break;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (!filled[i])
+                {
+                    pixels[i] = fallback;
+                }
+                else
+                {
+                    pixels[i].a = 255;
+                }
+            }
+        }
+
+        private Mesh BuildOuterMeshFromRoundedHole(List<Vector2> roundedHoleCcw)
+        {
             if (roundedHoleCcw.Count < 3) return null;
 
             // Reverse hole to CW so outer CCW rectangle + CW hole form one simple bridged polygon
@@ -443,6 +684,12 @@ namespace Presentation.Map
             for (int i = 0; i < _materials.Count; i++)
             {
                 if (_materials[i] != null) Destroy(_materials[i]);
+            }
+
+            if (_terrainTexArray != null)
+            {
+                Destroy(_terrainTexArray);
+                _terrainTexArray = null;
             }
 
             _objects.Clear();

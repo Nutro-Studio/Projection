@@ -69,7 +69,7 @@ namespace Presentation
                 impassableRenderer.ConfigureTextures(_interiorImpassableTexture, _outerImpassableTexture);
             }
 
-            impassableRenderer.Build(generatedMap.Seeds, generatedMap.Positions);
+            impassableRenderer.Build(generatedMap.Seeds, generatedMap.Positions, _terrainTiles);
 
             var cameraFramer = GetComponent<CameraFramer>() ?? gameObject.AddComponent<CameraFramer>();
             cameraFramer.SetPointerOverUiCheck(_hud.IsPointerOverUi);
