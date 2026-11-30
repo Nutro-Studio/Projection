@@ -35,6 +35,7 @@ namespace Core.Simulation
 
         private readonly GameSessionState _state;
         private readonly ICrisisDirector _crisisDirector;
+        private readonly SetupHandler _setup;
         private readonly MovementAndCombatHandler _movement;
         private readonly FactionActionHandler _factionActions;
         private readonly GuildCommerceHandler _guildCommerce;
@@ -69,6 +70,8 @@ namespace Core.Simulation
         public PlayerProfile CurrentPlayer => _state.CurrentPlayer;
         public int TurnNumber => _state.TurnNumber;
         public bool IsGameOver => _state.IsGameOver;
+        public SetupPhase SetupPhase => _state.SetupPhase;
+        public bool IsSetupComplete => _setup.IsSetupComplete;
 
         public GameSession(
             ICombatService combatService,
@@ -78,19 +81,27 @@ namespace Core.Simulation
             IReadOnlyList<PlayerProfile> players,
             IReadOnlyList<ProvinceState> provinces,
             bool crisisEnabled,
-            GameBalanceConfig config = null)
+            GameBalanceConfig config = null,
+            IReadOnlyList<int> edgeProvinceIds = null,
+            SetupPhase initialSetupPhase = SetupPhase.Completed)
         {
             if (combatService == null) throw new ArgumentNullException(nameof(combatService));
             _crisisDirector = crisisDirector ?? throw new ArgumentNullException(nameof(crisisDirector));
             if (rulesets == null) throw new ArgumentNullException(nameof(rulesets));
             if (contestDice == null) throw new ArgumentNullException(nameof(contestDice));
 
-            _state = new GameSessionState(players, provinces, crisisEnabled, config);
+            _state = new GameSessionState(
+                players, provinces, crisisEnabled, config, edgeProvinceIds, initialSetupPhase);
+            _setup = new SetupHandler(_state);
             _movement = new MovementAndCombatHandler(_state, combatService, rulesets);
             _factionActions = new FactionActionHandler(_state, contestDice);
             _guildCommerce = new GuildCommerceHandler(_state, _movement);
             _turnAndCrisis = new TurnAndCrisisHandler(_state, crisisDirector, rulesets, _guildCommerce);
         }
+
+        // Pre-Game Setup
+        public bool IsValidSetupTarget(int provinceId) => _setup.IsValidSetupTarget(provinceId);
+        public ActionResult SelectSetupProvince(int provinceId) => _setup.SelectSetupProvince(provinceId);
 
         // Queries
         public PlayerProfile GetPlayer(int playerId) => _state.GetPlayer(playerId);
@@ -168,59 +179,98 @@ namespace Core.Simulation
         }
 
         // Movement & Combat
-        public ActionResult ValidateMoveOrigin(int provinceId) => _movement.ValidateMoveOrigin(provinceId);
-        public ActionResult MoveArmy(MoveUnitsCommand command) => _movement.MoveArmy(command);
+        public ActionResult ValidateMoveOrigin(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _movement.ValidateMoveOrigin(provinceId);
+
+        public ActionResult MoveArmy(MoveUnitsCommand command) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _movement.MoveArmy(command);
 
         public ActionResult InitiateBattle(int provinceId, int defenderPlayerId) =>
-            _movement.InitiateBattle(provinceId, defenderPlayerId);
+            !IsSetupComplete ? ActionResult.SetupInProgress : _movement.InitiateBattle(provinceId, defenderPlayerId);
 
         // Faction Actions
-        public ActionResult BuyUnit(int provinceId) => _factionActions.BuyUnit(provinceId);
-        public ActionResult BuyMissionary(int provinceId) => _factionActions.BuyMissionary(provinceId);
-        public ActionResult BuildFort(int provinceId) => _factionActions.BuildFort(provinceId);
-        public ActionResult BuildChurch(int provinceId) => _factionActions.BuildChurch(provinceId);
-        public ActionResult Consecrate(int provinceId) => _factionActions.Consecrate(provinceId);
+        public ActionResult BuyUnit(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.BuyUnit(provinceId);
+
+        public ActionResult BuyMissionary(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.BuyMissionary(provinceId);
+
+        public ActionResult BuildFort(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.BuildFort(provinceId);
+
+        public ActionResult BuildChurch(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.BuildChurch(provinceId);
+
+        public ActionResult Consecrate(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.Consecrate(provinceId);
 
         public ActionResult DivineConversion(int provinceId, int missionaryCount = 1) =>
-            _factionActions.DivineConversion(provinceId, missionaryCount);
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.DivineConversion(provinceId, missionaryCount);
 
-        public ActionResult PlaceRebellionCell(int provinceId) => _factionActions.PlaceRebellionCell(provinceId);
-        public ActionResult InciteRebellion(int provinceId) => _factionActions.InciteRebellion(provinceId);
-        public ActionResult MartialLaw(int provinceId) => _factionActions.MartialLaw(provinceId);
-        public ActionResult Inquisition(int provinceId) => _factionActions.Inquisition(provinceId);
-        public ActionResult CleanseProvince(int provinceId) => _factionActions.CleanseProvince(provinceId);
+        public ActionResult PlaceRebellionCell(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.PlaceRebellionCell(provinceId);
+
+        public ActionResult InciteRebellion(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.InciteRebellion(provinceId);
+
+        public ActionResult MartialLaw(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.MartialLaw(provinceId);
+
+        public ActionResult Inquisition(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.Inquisition(provinceId);
+
+        public ActionResult CleanseProvince(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.CleanseProvince(provinceId);
 
         // Guild Commerce & Counters
-        public ActionResult BuyTrader(int provinceId) => _guildCommerce.BuyTrader(provinceId);
-        public ActionResult BuildTradingPost(int provinceId) => _guildCommerce.BuildTradingPost(provinceId);
-        public ActionResult RunCaravan(IReadOnlyList<int> path) => _guildCommerce.RunCaravan(path);
-        public ActionResult DeclareEmbargo(int guildPlayerId) => _guildCommerce.DeclareEmbargo(guildPlayerId);
+        public ActionResult BuyTrader(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.BuyTrader(provinceId);
+
+        public ActionResult BuildTradingPost(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.BuildTradingPost(provinceId);
+
+        public ActionResult RunCaravan(IReadOnlyList<int> path) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.RunCaravan(path);
+
+        public ActionResult DeclareEmbargo(int guildPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.DeclareEmbargo(guildPlayerId);
 
         public ActionResult RaidCaravan(int provinceId, int guildPlayerId) =>
-            _guildCommerce.RaidCaravan(provinceId, guildPlayerId);
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.RaidCaravan(provinceId, guildPlayerId);
 
-        public ActionResult HostileBuyout(int provinceId) => _guildCommerce.HostileBuyout(provinceId);
+        public ActionResult HostileBuyout(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.HostileBuyout(provinceId);
 
         public ActionResult SellMercenaryContract(int provinceId, int buyerPlayerId, int? goldPrice = null) =>
-            _guildCommerce.SellMercenaryContract(provinceId, buyerPlayerId,
-                goldPrice ?? _state.Config.DefaultMercenaryPrice);
+            !IsSetupComplete
+                ? ActionResult.SetupInProgress
+                : _guildCommerce.SellMercenaryContract(provinceId, buyerPlayerId,
+                    goldPrice ?? _state.Config.DefaultMercenaryPrice);
 
         // Turn & Crisis
-        public bool CanCapitulate() => !IsGameOver && _crisisDirector.CanCapitulate(CurrentPlayer);
+        public bool CanCapitulate() => IsSetupComplete && !IsGameOver && _crisisDirector.CanCapitulate(CurrentPlayer);
 
         public bool CanVoluntaryShift(FactionType targetFaction) =>
-            !IsGameOver && CurrentPlayer.ActionPoints > 0 &&
+            IsSetupComplete && !IsGameOver && CurrentPlayer.ActionPoints > 0 &&
             _crisisDirector.CanTriggerVoluntaryShift(CurrentPlayer, targetFaction,
                 _state.CountProvinces(CurrentPlayer.PlayerId));
 
         public bool CanAscend() =>
-            !IsGameOver && CurrentPlayer.ActionPoints > 0 &&
+            IsSetupComplete && !IsGameOver && CurrentPlayer.ActionPoints > 0 &&
             _crisisDirector.CanTriggerAscension(CurrentPlayer, CountRebelProvinces(CurrentPlayer.PlayerId));
 
-        public ActionResult EndTurn() => _turnAndCrisis.EndTurn();
-        public ActionResult Capitulate() => _turnAndCrisis.Capitulate();
-        public ActionResult VoluntaryShift(FactionType targetFaction) => _turnAndCrisis.VoluntaryShift(targetFaction);
-        public ActionResult Ascend(FactionType targetLandedFaction) => _turnAndCrisis.Ascend(targetLandedFaction);
+        public ActionResult EndTurn() =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.EndTurn();
+
+        public ActionResult Capitulate() =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.Capitulate();
+
+        public ActionResult VoluntaryShift(FactionType targetFaction) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.VoluntaryShift(targetFaction);
+
+        public ActionResult Ascend(FactionType targetLandedFaction) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.Ascend(targetLandedFaction);
+
         public int GetTradingPostBuildCost(int playerId) => _guildCommerce.GetTradingPostBuildCost(playerId);
 
         public bool HasAssignedCaravan(int provinceId, int playerId) =>
@@ -229,12 +279,13 @@ namespace Core.Simulation
         public IReadOnlyList<int> GetAssignedCaravanPath(int provinceId, int playerId) =>
             _guildCommerce.GetAssignedCaravanPath(provinceId, playerId);
 
-        public ActionResult AdvanceCaravan(int provinceId) => _guildCommerce.AdvanceCaravan(provinceId);
+        public ActionResult AdvanceCaravan(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.AdvanceCaravan(provinceId);
 
         public bool IsAwaitingGuildCapitalSelection =>
-            !IsGameOver && _state.PendingGuildCapitalPlayerId == CurrentPlayer.PlayerId;
+            IsSetupComplete && !IsGameOver && _state.PendingGuildCapitalPlayerId == CurrentPlayer.PlayerId;
 
         public ActionResult PlaceTransitionTradingPost(int provinceId) =>
-            _guildCommerce.PlaceTransitionTradingPost(provinceId);
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.PlaceTransitionTradingPost(provinceId);
     }
 }

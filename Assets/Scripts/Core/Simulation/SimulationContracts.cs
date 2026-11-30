@@ -1,9 +1,20 @@
 ﻿namespace Core.Simulation
 {
+    public enum SetupPhase
+    {
+        MilitantCapital,
+        ZealotCapital,
+        GuerrillaCell,
+        GuildTrader,
+        Completed
+    }
+
     public enum ActionResult
     {
         Ok,
         GameOver,
+        SetupInProgress,
+        InvalidSetupTarget,
         NotYourProvince,
         NoUnits,
         NotEnoughGold,

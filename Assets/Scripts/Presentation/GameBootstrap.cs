@@ -42,12 +42,13 @@ namespace Presentation
             var crisisDirector = new CrisisDirector(rulesets, config);
 
             var players = ContinentalMapBuilder.CreatePlayers(config);
-            var seeds = ContinentalMapBuilder.CreateContinentalMap21();
-            var views = SpawnContinentalViews(seeds);
+            var generatedMap = ContinentalMapBuilder.GenerateRandomMap21();
+            var views = SpawnContinentalViews(generatedMap);
 
             var session = new GameSession(
                 combatService, crisisDirector, rulesets, diceRoller,
-                players, ContinentalMapBuilder.BuildProvinces(seeds, players), _crisisEnabled, config);
+                players, ContinentalMapBuilder.BuildProvinces(generatedMap.Seeds, players),
+                _crisisEnabled, config, generatedMap.EdgeProvinceIds, SetupPhase.MilitantCapital);
             var interaction = new HudInteraction(session);
 
             _hud.Initialize(session, interaction, crisisDirector);
@@ -62,10 +63,11 @@ namespace Presentation
             cameraFramer.Frame(_mapCamera, views);
         }
 
-        private ProvinceView[] SpawnContinentalViews(ProvinceSeed[] seeds)
+        private ProvinceView[] SpawnContinentalViews(GeneratedMap generatedMap)
         {
+            var seeds = generatedMap.Seeds;
             var parent = _mapRoot != null ? _mapRoot : transform;
-            var positions = MapLayout.CreateForceDirectedPositions(seeds);
+            var positions = MapLayout.ToUnityPositions(generatedMap.Positions);
             var views = new ProvinceView[seeds.Length];
 
             for (int i = 0; i < seeds.Length; i++)

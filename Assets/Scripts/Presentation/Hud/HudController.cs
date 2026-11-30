@@ -180,6 +180,7 @@ namespace Presentation.Hud
             _goldLabel.text = HudText.Gold(player.Gold);
             _vpLabel.text = HudText.VictoryPoints(player.VictoryPoints, _session.Config);
             _turnLabel.text = HudText.Turn(_session.TurnNumber);
+            _endTurnButton.SetEnabled(_session.IsSetupComplete && !_session.IsGameOver);
 
             RefreshProvincePanel();
             RefreshStatus();
@@ -187,6 +188,12 @@ namespace Presentation.Hud
 
         private void RefreshProvincePanel()
         {
+            if (!_session.IsSetupComplete)
+            {
+                _provincePanel.style.display = DisplayStyle.None;
+                return;
+            }
+
             int selected = _interaction.SelectedProvinceId;
             int viewerId = _session.CurrentPlayer.PlayerId;
             bool hasSelection = selected != HudInteraction.NoSelection;
@@ -552,12 +559,22 @@ namespace Presentation.Hud
         private void RefreshStatus()
         {
             string failure = HudText.Command(_interaction.LastResult);
-            _statusLabel.text = failure.Length > 0
-                ? failure
-                : HudText.Hint(
-                    _interaction.SelectedProvinceId != HudInteraction.NoSelection,
-                    _interaction.IsTargetingMove,
-                    _interaction.IsSelectingGuildCapital);
+            if (failure.Length > 0)
+            {
+                _statusLabel.text = failure;
+                return;
+            }
+
+            if (!_session.IsSetupComplete)
+            {
+                _statusLabel.text = HudText.SetupHint(_session.SetupPhase);
+                return;
+            }
+
+            _statusLabel.text = HudText.Hint(
+                _interaction.SelectedProvinceId != HudInteraction.NoSelection,
+                _interaction.IsTargetingMove,
+                _interaction.IsSelectingGuildCapital);
         }
 
         private void ShowRulesetShift(CrisisShiftResult shift)

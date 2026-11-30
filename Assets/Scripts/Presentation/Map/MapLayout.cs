@@ -7,6 +7,17 @@ namespace Presentation.Map
 {
     public static class MapLayout
     {
+        public static Vector2[] ToUnityPositions(IReadOnlyList<MapPoint> points)
+        {
+            var result = new Vector2[points.Count];
+            for (int i = 0; i < points.Count; i++)
+            {
+                result[i] = new Vector2(points[i].X, points[i].Y);
+            }
+
+            return result;
+        }
+
         /// <summary>
         /// Computes an evenly spaced, non-overlapping node layout driven by the adjacency graph.
         /// Seeded West-to-East by province index so Militants stay West, Frontier in the middle, and Zealots East.

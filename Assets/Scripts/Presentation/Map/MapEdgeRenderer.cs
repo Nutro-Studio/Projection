@@ -6,8 +6,8 @@ namespace Presentation.Map
 {
     public sealed class MapEdgeRenderer : MonoBehaviour
     {
-        private static readonly Color EdgeColor = new(0.45f, 0.52f, 0.58f, 0.7f);
-        private const float LineWidth = 0.08f;
+        private static readonly Color EdgeColor = new(0.62f, 0.70f, 0.78f, 0.90f);
+        private const float LineWidth = 0.22f;
 
         private readonly List<GameObject> _lines = new();
 

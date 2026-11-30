@@ -201,6 +201,8 @@ namespace Presentation.Hud
         {
             ActionResult.Ok => string.Empty,
             ActionResult.GameOver => "The game is over.",
+            ActionResult.SetupInProgress => "Finish placing starting positions first.",
+            ActionResult.InvalidSetupTarget => "Select a highlighted valid province for this setup step.",
             ActionResult.NotYourProvince => "This province is not yours.",
             ActionResult.NoUnits => "There are no units here.",
             ActionResult.NotEnoughGold => "Not enough gold.",
@@ -226,6 +228,15 @@ namespace Presentation.Hud
             ActionResult.NotEmbargoed => "Declare an Embargo before raiding Guild caravans.",
             ActionResult.CaravanAlreadyAssigned => "This trader is already assigned to an active caravan route.",
             _ => result.ToString()
+        };
+
+        public static string SetupHint(SetupPhase phase) => phase switch
+        {
+            SetupPhase.MilitantCapital => "Setup (1/4) — Militants: Click a highlighted edge province for your capital.",
+            SetupPhase.ZealotCapital => "Setup (2/4) — Zealots: Click a highlighted neutral edge province for your capital.",
+            SetupPhase.GuerrillaCell => "Setup (3/4) — Guerrillas: Click a highlighted non-neutral, non-capital province for your cell.",
+            SetupPhase.GuildTrader => "Setup (4/4) — Guilds: Click a highlighted Trading Post to place your Trader.",
+            _ => string.Empty
         };
 
         public static string Hint(bool hasSelection, bool isTargetingMove, bool isSelectingGuildCapital = false)

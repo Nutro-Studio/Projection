@@ -55,6 +55,15 @@ namespace Presentation.Hud
         {
             LastResult = ActionResult.Ok;
 
+            if (!_session.IsSetupComplete)
+            {
+                Targeting = TargetingMode.None;
+                LastResult = _session.SelectSetupProvince(provinceId);
+                SelectedProvinceId = _session.IsSetupComplete ? NoSelection : provinceId;
+                Changed?.Invoke();
+                return;
+            }
+
             if (Targeting == TargetingMode.None)
             {
                 Select(provinceId);

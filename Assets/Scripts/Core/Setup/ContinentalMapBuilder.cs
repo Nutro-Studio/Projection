@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using Core.Board;
 using Core.Combat;
 using Core.Crisis;
@@ -7,7 +8,7 @@ using Core.Simulation;
 namespace Core.Setup
 {
     /// <summary>
-    /// Builds the starting players and 21-province continental map graph.
+    /// Builds the starting players and randomly generated 21-province continental map graph.
     /// </summary>
     public static class ContinentalMapBuilder
     {
@@ -17,9 +18,7 @@ namespace Core.Setup
         public const int GuildsPlayerId = 4;
 
         public const int ContinentalProvinceCount = 21;
-        public const int MilitantCapitalId = 0;
-        public const int ZealotCapitalId = 13;
-        public const int GuerrillaCellProvinceId = 14;
+        public const int StartingLandedProvincesPerFaction = 8;
 
         public static PlayerProfile[] CreatePlayers(GameBalanceConfig config = null)
         {
@@ -33,58 +32,11 @@ namespace Core.Setup
             };
         }
 
-        public static ProvinceSeed[] CreateContinentalMap21() => new[]
-        {
-            // --- Militant West (0..7) ---
-            new ProvinceSeed(0, string.Empty, hasFort: true, neighbours: new[] { 1, 2, 3 },
-                ownerId: MilitantsPlayerId, regularUnits: 3, traders: 1, tradingPostOwnerId: GuildsPlayerId),
-            new ProvinceSeed(1, string.Empty, hasFort: false, neighbours: new[] { 0, 2, 4 },
-                ownerId: MilitantsPlayerId, regularUnits: 0),
-            new ProvinceSeed(2, string.Empty, hasFort: false, neighbours: new[] { 0, 1, 3, 4, 5 },
-                ownerId: MilitantsPlayerId, regularUnits: 0),
-            new ProvinceSeed(3, string.Empty, hasFort: false, neighbours: new[] { 0, 2, 5, 6 },
-                ownerId: MilitantsPlayerId, regularUnits: 0),
-            new ProvinceSeed(4, string.Empty, hasFort: false, neighbours: new[] { 1, 2, 5, 7, 8 },
-                ownerId: MilitantsPlayerId, regularUnits: 0),
-            new ProvinceSeed(5, string.Empty, hasFort: false, neighbours: new[] { 2, 3, 4, 6, 7, 9 },
-                ownerId: MilitantsPlayerId, regularUnits: 0),
-            new ProvinceSeed(6, string.Empty, hasFort: false, neighbours: new[] { 3, 5, 11, 12 },
-                ownerId: MilitantsPlayerId, regularUnits: 0),
-            new ProvinceSeed(7, string.Empty, hasFort: false, neighbours: new[] { 4, 5, 8, 9, 10 },
-                ownerId: MilitantsPlayerId, regularUnits: 0),
+        public static GeneratedMap GenerateRandomMap21(Random rng = null) =>
+            RandomMapGenerator.Generate21(rng);
 
-            // --- Neutral Frontier Choke Points (8..12) ---
-            new ProvinceSeed(8, string.Empty, hasFort: false, neighbours: new[] { 4, 7, 10, 15 },
-                ownerId: ProvinceState.NeutralOwner, regularUnits: 0),
-            new ProvinceSeed(9, string.Empty, hasFort: false, neighbours: new[] { 5, 7, 10, 11 },
-                ownerId: ProvinceState.NeutralOwner, regularUnits: 0),
-            new ProvinceSeed(10, string.Empty, hasFort: false, neighbours: new[] { 7, 8, 9, 14, 15, 16 },
-                ownerId: ProvinceState.NeutralOwner, regularUnits: 0),
-            new ProvinceSeed(11, string.Empty, hasFort: false, neighbours: new[] { 6, 9, 12, 14, 17 },
-                ownerId: ProvinceState.NeutralOwner, regularUnits: 0),
-            new ProvinceSeed(12, string.Empty, hasFort: false, neighbours: new[] { 6, 11, 17, 18 },
-                ownerId: ProvinceState.NeutralOwner, regularUnits: 0),
-
-            // --- Zealot East (13..20) ---
-            new ProvinceSeed(13, string.Empty, hasFort: false, neighbours: new[] { 16, 19, 20 },
-                ownerId: ZealotsPlayerId, regularUnits: 0, missionaries: 1, hasChurch: true,
-                traders: 0, tradingPostOwnerId: GuildsPlayerId, hasPresenceToken: true),
-            new ProvinceSeed(14, string.Empty, hasFort: false, neighbours: new[] { 10, 11, 16, 17, 19 },
-                ownerId: ZealotsPlayerId, regularUnits: 0,
-                rebellionCellOwnerId: GuerrillasPlayerId, rebellionUnits: 1),
-            new ProvinceSeed(15, string.Empty, hasFort: false, neighbours: new[] { 8, 10, 16, 19 },
-                ownerId: ZealotsPlayerId, regularUnits: 0),
-            new ProvinceSeed(16, string.Empty, hasFort: false, neighbours: new[] { 10, 13, 14, 15, 19 },
-                ownerId: ZealotsPlayerId, regularUnits: 0),
-            new ProvinceSeed(17, string.Empty, hasFort: false, neighbours: new[] { 11, 12, 14, 18, 19, 20 },
-                ownerId: ZealotsPlayerId, regularUnits: 0),
-            new ProvinceSeed(18, string.Empty, hasFort: false, neighbours: new[] { 12, 17, 20 },
-                ownerId: ZealotsPlayerId, regularUnits: 0),
-            new ProvinceSeed(19, string.Empty, hasFort: false, neighbours: new[] { 13, 14, 15, 16, 17, 20 },
-                ownerId: ZealotsPlayerId, regularUnits: 0),
-            new ProvinceSeed(20, string.Empty, hasFort: false, neighbours: new[] { 13, 17, 18, 19 },
-                ownerId: ZealotsPlayerId, regularUnits: 0)
-        };
+        public static ProvinceSeed[] CreateContinentalMap21(Random rng = null) =>
+            RandomMapGenerator.Generate21(rng).Seeds;
 
         public static List<ProvinceState> BuildProvinces(
             IReadOnlyList<ProvinceSeed> seeds,

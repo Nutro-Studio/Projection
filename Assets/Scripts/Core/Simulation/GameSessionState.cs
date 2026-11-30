@@ -11,10 +11,14 @@ namespace Core.Simulation
         public readonly PlayerProfile[] Players;
         public readonly ProvinceState[] Provinces;
         public readonly HashSet<(int EmbargoerId, int GuildId)> ActiveEmbargoes = new();
+        public readonly HashSet<int> EdgeProvinceIds = new();
         public readonly bool CrisisEnabled;
         public readonly GameBalanceConfig Config;
         public readonly Dictionary<int, ActiveCaravanRoute> ActiveCaravans = new();
 
+        public SetupPhase SetupPhase;
+        public int MilitantCapitalId = -1;
+        public int ZealotCapitalId = -1;
         public int CurrentPlayerIndex;
         public int NextUnitId;
         public int QualifyingCaravanRoutesThisTurn;
@@ -33,10 +37,20 @@ namespace Core.Simulation
             IReadOnlyList<PlayerProfile> players,
             IReadOnlyList<ProvinceState> provinces,
             bool crisisEnabled,
-            GameBalanceConfig config = null)
+            GameBalanceConfig config = null,
+            IReadOnlyList<int> edgeProvinceIds = null,
+            SetupPhase initialSetupPhase = SetupPhase.Completed)
         {
             CrisisEnabled = crisisEnabled;
             Config = config ?? GameBalanceConfig.Default;
+            SetupPhase = initialSetupPhase;
+            if (edgeProvinceIds != null)
+            {
+                for (int i = 0; i < edgeProvinceIds.Count; i++)
+                {
+                    EdgeProvinceIds.Add(edgeProvinceIds[i]);
+                }
+            }
             Players = new PlayerProfile[players.Count];
             for (int i = 0; i < players.Count; i++)
             {

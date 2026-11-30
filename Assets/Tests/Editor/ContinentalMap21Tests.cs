@@ -1,6 +1,10 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using Core.Board;
 using Core.Combat;
+using Core.Crisis;
 using Core.Setup;
+using Core.Simulation;
 using NUnit.Framework;
 
 namespace Tests.Editor
@@ -9,97 +13,240 @@ namespace Tests.Editor
     public class ContinentalMap21Tests
     {
         [Test]
-        public void ContinentalMap21_Has21ConnectedNodes_SymmetricAdjacency_AndNoProvinceNames()
+        public void GenerateRandomMap21_Has21ConnectedNodes_3To4Connections_AndNonOverlappingEdges()
         {
-            var seeds = ContinentalMapBuilder.CreateContinentalMap21();
-            Assert.AreEqual(21, seeds.Length);
-
-            var visited = new HashSet<int> { 0 };
-            var queue = new Queue<int>();
-            queue.Enqueue(0);
-
-            for (int i = 0; i < seeds.Length; i++)
+            for (int seed = 1; seed <= 10; seed++)
             {
-                Assert.AreEqual(i, seeds[i].Id);
-                Assert.IsEmpty(seeds[i].Name);
-                Assert.IsNotEmpty(seeds[i].Neighbours);
+                var map = ContinentalMapBuilder.GenerateRandomMap21(new Random(seed));
+                Assert.AreEqual(21, map.Seeds.Length);
+                Assert.AreEqual(21, map.Positions.Count);
+                Assert.GreaterOrEqual(map.EdgeProvinceIds.Count, 8);
 
-                for (int n = 0; n < seeds[i].Neighbours.Count; n++)
+                for (int i = 0; i < map.Positions.Count; i++)
                 {
-                    int neighbourId = seeds[i].Neighbours[n];
-                    Assert.That(neighbourId, Is.InRange(0, 20));
-                    Assert.AreNotEqual(i, neighbourId);
-
-                    bool hasBackEdge = false;
-                    var backList = seeds[neighbourId].Neighbours;
-                    for (int b = 0; b < backList.Count; b++)
+                    for (int j = i + 1; j < map.Positions.Count; j++)
                     {
-                        if (backList[b] == i) hasBackEdge = true;
+                        float dx = map.Positions[i].X - map.Positions[j].X;
+                        float dy = map.Positions[i].Y - map.Positions[j].Y;
+                        Assert.GreaterOrEqual(MathF.Sqrt(dx * dx + dy * dy), 6.19f,
+                            $"Seed {seed}: provinces {i} and {j} are too close.");
                     }
-
-                    Assert.IsTrue(hasBackEdge, $"Adjacency {i} -> {neighbourId} is missing reverse edge.");
                 }
-            }
 
-            while (queue.Count > 0)
-            {
-                int current = queue.Dequeue();
-                foreach (int next in seeds[current].Neighbours)
+                var visited = new HashSet<int> { 0 };
+                var queue = new Queue<int>();
+                queue.Enqueue(0);
+
+                for (int i = 0; i < map.Seeds.Length; i++)
                 {
-                    if (visited.Add(next)) queue.Enqueue(next);
+                    Assert.AreEqual(i, map.Seeds[i].Id);
+                    Assert.IsEmpty(map.Seeds[i].Name);
+                    Assert.AreEqual(ProvinceState.NeutralOwner, map.Seeds[i].OwnerId);
+                    Assert.That(map.Seeds[i].Neighbours.Count, Is.InRange(3, 4),
+                        $"Seed {seed}, province {i} must have 3-4 connections.");
+
+                    for (int n = 0; n < map.Seeds[i].Neighbours.Count; n++)
+                    {
+                        int neighbourId = map.Seeds[i].Neighbours[n];
+                        Assert.That(neighbourId, Is.InRange(0, 20));
+                        Assert.AreNotEqual(i, neighbourId);
+
+                        bool hasBackEdge = false;
+                        var backList = map.Seeds[neighbourId].Neighbours;
+                        for (int b = 0; b < backList.Count; b++)
+                        {
+                            if (backList[b] == i) hasBackEdge = true;
+                        }
+
+                        Assert.IsTrue(hasBackEdge, $"Adjacency {i} -> {neighbourId} is missing reverse edge.");
+                    }
+                }
+
+                while (queue.Count > 0)
+                {
+                    int current = queue.Dequeue();
+                    foreach (int next in map.Seeds[current].Neighbours)
+                    {
+                        if (visited.Add(next)) queue.Enqueue(next);
+                    }
+                }
+
+                Assert.AreEqual(21, visited.Count, "All 21 provinces must form a single connected continent.");
+
+                // Verify no two non-adjacent edges intersect
+                var edges = new List<(int U, int V)>();
+                for (int i = 0; i < map.Seeds.Length; i++)
+                {
+                    foreach (int nb in map.Seeds[i].Neighbours)
+                    {
+                        if (i < nb) edges.Add((i, nb));
+                    }
+                }
+
+                for (int a = 0; a < edges.Count; a++)
+                {
+                    for (int b = a + 1; b < edges.Count; b++)
+                    {
+                        var e1 = edges[a];
+                        var e2 = edges[b];
+                        if (e1.U == e2.U || e1.U == e2.V || e1.V == e2.U || e1.V == e2.V) continue;
+
+                        Assert.IsFalse(
+                            SegmentsIntersect(
+                                map.Positions[e1.U], map.Positions[e1.V],
+                                map.Positions[e2.U], map.Positions[e2.V]),
+                            $"Edges ({e1.U},{e1.V}) and ({e2.U},{e2.V}) overlap on seed {seed}.");
+                    }
                 }
             }
-
-            Assert.AreEqual(21, visited.Count, "All 21 provinces must form a single connected continent.");
         }
 
         [Test]
-        public void ContinentalMap21_SeedsExactTokensAndStructuresPerUserSpec()
+        public void GenerateRandomMap21_ProducesDifferentLayoutsAcrossSeeds()
         {
-            var players = ContinentalMapBuilder.CreatePlayers();
-            var seeds = ContinentalMapBuilder.CreateContinentalMap21();
-            var session = TestSessionFactory.Create(
-                players, ContinentalMapBuilder.BuildProvinces(seeds, players), crisisEnabled: true);
+            var mapA = ContinentalMapBuilder.GenerateRandomMap21(new Random(101));
+            var mapB = ContinentalMapBuilder.GenerateRandomMap21(new Random(202));
 
-            // 1. Militants: 1 fort in capital (0), 3 warriors in capital (0), no extra tokens elsewhere
-            var milCap = session.Provinces[ContinentalMapBuilder.MilitantCapitalId];
-            Assert.AreEqual(ContinentalMapBuilder.MilitantsPlayerId, milCap.OwnerId);
-            Assert.IsTrue(milCap.HasFort);
-            Assert.AreEqual(3,
-                session.GetUnitsForPlayer(0, ContinentalMapBuilder.MilitantsPlayerId, UnitType.RegularMilitary).Count);
-            Assert.AreEqual(3,
-                session.CountPlayerUnitsOfType(ContinentalMapBuilder.MilitantsPlayerId, UnitType.RegularMilitary));
+            bool anyDifference = false;
+            for (int i = 0; i < 21; i++)
+            {
+                if (Math.Abs(mapA.Positions[i].X - mapB.Positions[i].X) > 0.01f
+                    || Math.Abs(mapA.Positions[i].Y - mapB.Positions[i].Y) > 0.01f)
+                {
+                    anyDifference = true;
+                    break;
+                }
+            }
 
-            // 2. Zealots: 1 church, 1 missionary, 1 religious presence token in capital (13)
-            var zealCap = session.Provinces[ContinentalMapBuilder.ZealotCapitalId];
-            Assert.AreEqual(ContinentalMapBuilder.ZealotsPlayerId, zealCap.OwnerId);
-            Assert.IsTrue(zealCap.HasChurch);
-            Assert.AreEqual(ContinentalMapBuilder.ZealotsPlayerId, zealCap.ChurchOwnerId);
-            Assert.IsNotNull(zealCap.PresenceToken);
-            Assert.AreEqual(ContinentalMapBuilder.ZealotsPlayerId, zealCap.PresenceToken.OwnerId);
-            Assert.AreEqual(1,
-                session.GetUnitsForPlayer(13, ContinentalMapBuilder.ZealotsPlayerId, UnitType.Missionary).Count);
-            Assert.AreEqual(1,
-                session.CountPlayerUnitsOfType(ContinentalMapBuilder.ZealotsPlayerId, UnitType.Missionary));
-
-            // 3. Guerrillas: 1 rebellion token in non-neutral province (14) + 1 rebel unit in rebellion province
-            var rebelProv = session.Provinces[ContinentalMapBuilder.GuerrillaCellProvinceId];
-            Assert.IsNotNull(rebelProv.RebellionCell);
-            Assert.AreEqual(ContinentalMapBuilder.GuerrillasPlayerId, rebelProv.RebellionCell.OwnerId);
-            Assert.IsFalse(rebelProv.RebellionCell.IsOpenRebellion);
-            Assert.AreEqual(1,
-                session.GetUnitsForPlayer(14, ContinentalMapBuilder.GuerrillasPlayerId, UnitType.RegularMilitary)
-                    .Count);
-            Assert.AreEqual(1,
-                session.CountPlayerUnitsOfType(ContinentalMapBuilder.GuerrillasPlayerId, UnitType.RegularMilitary));
-
-            // 4. Guilds: 1 tradepost in Zealot capital (13), 1 tradepost in Militant capital (0), 1 trader unit
-            Assert.AreEqual(ContinentalMapBuilder.GuildsPlayerId, milCap.TradingPostOwnerId);
-            Assert.AreEqual(ContinentalMapBuilder.GuildsPlayerId, zealCap.TradingPostOwnerId);
-            Assert.AreEqual(2, session.CountOwnedTradingPosts(ContinentalMapBuilder.GuildsPlayerId));
-            Assert.AreEqual(1, session.CountPlayerUnitsOfType(ContinentalMapBuilder.GuildsPlayerId, UnitType.Trader));
-            Assert.AreEqual(1,
-                session.GetUnitsForPlayer(0, ContinentalMapBuilder.GuildsPlayerId, UnitType.Trader).Count);
+            Assert.IsTrue(anyDifference, "Random map generation should vary between runs.");
         }
+
+        [Test]
+        public void InteractiveSetup_AllFourFactionsPlaceStartingPositions_ThenGameStartsAsUsual()
+        {
+            var map = ContinentalMapBuilder.GenerateRandomMap21(new Random(42));
+            var players = ContinentalMapBuilder.CreatePlayers();
+            var provinces = ContinentalMapBuilder.BuildProvinces(map.Seeds, players);
+            var roller = new SystemRandomDiceRoller();
+            var rulesets = TestSessionFactory.CreateRulesets();
+            var session = new GameSession(
+                new RootCombatService(roller),
+                new CrisisDirector(rulesets),
+                rulesets,
+                roller,
+                players,
+                provinces,
+                crisisEnabled: true,
+                edgeProvinceIds: map.EdgeProvinceIds,
+                initialSetupPhase: SetupPhase.MilitantCapital);
+
+            Assert.IsFalse(session.IsSetupComplete);
+            Assert.AreEqual(SetupPhase.MilitantCapital, session.SetupPhase);
+            Assert.AreEqual(ActionResult.SetupInProgress, session.EndTurn());
+
+            // 1. Militant selects an edge province as capital -> 8 provinces total, Fort + 3 Regulars
+            int nonEdgeId = FindFirstNonEdgeProvince(map.EdgeProvinceIds);
+            Assert.AreEqual(ActionResult.InvalidSetupTarget, session.SelectSetupProvince(nonEdgeId));
+
+            int milCapId = map.EdgeProvinceIds[0];
+            Assert.AreEqual(ActionResult.Ok, session.SelectSetupProvince(milCapId));
+            Assert.AreEqual(SetupPhase.ZealotCapital, session.SetupPhase);
+            Assert.AreEqual(ContinentalMapBuilder.ZealotsPlayerId, session.CurrentPlayer.PlayerId);
+            Assert.AreEqual(8, CountOwnedProvinces(session, ContinentalMapBuilder.MilitantsPlayerId));
+            Assert.IsTrue(session.Provinces[milCapId].HasFort);
+            Assert.AreEqual(3,
+                session.GetUnitsForPlayer(milCapId, ContinentalMapBuilder.MilitantsPlayerId, UnitType.RegularMilitary)
+                    .Count);
+
+            // 2. Zealot selects a remaining neutral edge province as capital -> 8 provinces total, Church + Missionary + Presence
+            Assert.AreEqual(ActionResult.InvalidSetupTarget, session.SelectSetupProvince(milCapId));
+            int zealCapId = FindValidSetupTarget(session);
+            Assert.AreEqual(ActionResult.Ok, session.SelectSetupProvince(zealCapId));
+            Assert.AreEqual(SetupPhase.GuerrillaCell, session.SetupPhase);
+            Assert.AreEqual(ContinentalMapBuilder.GuerrillasPlayerId, session.CurrentPlayer.PlayerId);
+            Assert.AreEqual(8, CountOwnedProvinces(session, ContinentalMapBuilder.ZealotsPlayerId));
+            Assert.AreEqual(5, CountOwnedProvinces(session, ProvinceState.NeutralOwner));
+            Assert.IsTrue(session.Provinces[zealCapId].HasChurch);
+            Assert.IsNotNull(session.Provinces[zealCapId].PresenceToken);
+            Assert.AreEqual(1,
+                session.GetUnitsForPlayer(zealCapId, ContinentalMapBuilder.ZealotsPlayerId, UnitType.Missionary)
+                    .Count);
+
+            // 3. Guerrilla selects any non-neutral, non-capital province -> Cell + 1 Regular, Trading Posts auto-placed
+            Assert.AreEqual(ActionResult.InvalidSetupTarget, session.SelectSetupProvince(milCapId));
+            Assert.AreEqual(ActionResult.InvalidSetupTarget, session.SelectSetupProvince(zealCapId));
+            int rebelId = FindValidSetupTarget(session);
+            Assert.AreEqual(ActionResult.Ok, session.SelectSetupProvince(rebelId));
+            Assert.AreEqual(SetupPhase.GuildTrader, session.SetupPhase);
+            Assert.AreEqual(ContinentalMapBuilder.GuildsPlayerId, session.CurrentPlayer.PlayerId);
+            Assert.IsNotNull(session.Provinces[rebelId].RebellionCell);
+            Assert.IsFalse(session.Provinces[rebelId].RebellionCell.IsOpenRebellion);
+            Assert.AreEqual(1,
+                session.GetUnitsForPlayer(rebelId, ContinentalMapBuilder.GuerrillasPlayerId, UnitType.RegularMilitary)
+                    .Count);
+            Assert.AreEqual(ContinentalMapBuilder.GuildsPlayerId, session.Provinces[milCapId].TradingPostOwnerId);
+            Assert.AreEqual(ContinentalMapBuilder.GuildsPlayerId, session.Provinces[zealCapId].TradingPostOwnerId);
+            Assert.AreEqual(2, session.CountOwnedTradingPosts(ContinentalMapBuilder.GuildsPlayerId));
+
+            // 4. Guilds chooses which Trading Post to place their Trader into -> Game starts!
+            Assert.AreEqual(ActionResult.InvalidSetupTarget, session.SelectSetupProvince(rebelId));
+            Assert.AreEqual(ActionResult.Ok, session.SelectSetupProvince(zealCapId));
+            Assert.IsTrue(session.IsSetupComplete);
+            Assert.AreEqual(SetupPhase.Completed, session.SetupPhase);
+            Assert.AreEqual(1, session.TurnNumber);
+            Assert.AreEqual(ContinentalMapBuilder.MilitantsPlayerId, session.CurrentPlayer.PlayerId);
+            Assert.AreEqual(PlayerProfile.BaseActionPoints, session.CurrentPlayer.ActionPoints);
+            Assert.AreEqual(1,
+                session.GetUnitsForPlayer(zealCapId, ContinentalMapBuilder.GuildsPlayerId, UnitType.Trader).Count);
+
+            // Normal gameplay works once setup finishes
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(milCapId));
+        }
+
+        private static int FindFirstNonEdgeProvince(IReadOnlyList<int> edgeIds)
+        {
+            var edgeSet = new HashSet<int>(edgeIds);
+            for (int i = 0; i < 21; i++)
+            {
+                if (!edgeSet.Contains(i)) return i;
+            }
+
+            return -1;
+        }
+
+        private static int FindValidSetupTarget(GameSession session)
+        {
+            for (int i = 0; i < session.Provinces.Count; i++)
+            {
+                if (session.IsValidSetupTarget(i)) return i;
+            }
+
+            return -1;
+        }
+
+        private static int CountOwnedProvinces(GameSession session, int ownerId)
+        {
+            int count = 0;
+            for (int i = 0; i < session.Provinces.Count; i++)
+            {
+                if (session.Provinces[i].OwnerId == ownerId) count++;
+            }
+
+            return count;
+        }
+
+        private static bool SegmentsIntersect(MapPoint a, MapPoint b, MapPoint c, MapPoint d)
+        {
+            float d1 = Cross(c, d, a);
+            float d2 = Cross(c, d, b);
+            float d3 = Cross(a, b, c);
+            float d4 = Cross(a, b, d);
+
+            return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))
+                && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+        }
+
+        private static float Cross(MapPoint o, MapPoint a, MapPoint b) =>
+            (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
     }
 }
