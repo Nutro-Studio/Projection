@@ -12,12 +12,19 @@ namespace Presentation.Map
         private HudInteraction _interaction;
         private HudController _hud;
         private Camera _camera;
+        private CameraFramer _cameraFramer;
+        private bool _pressStartedOverUi;
 
-        public void Initialize(HudInteraction interaction, HudController hud, Camera mapCamera)
+        public void Initialize(
+            HudInteraction interaction,
+            HudController hud,
+            Camera mapCamera,
+            CameraFramer cameraFramer = null)
         {
             _interaction = interaction;
             _hud = hud;
             _camera = mapCamera;
+            _cameraFramer = cameraFramer;
         }
 
         private void Update()
@@ -25,9 +32,22 @@ namespace Presentation.Map
             if (_interaction == null) return;
 
             var mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (mouse != null)
             {
-                HandleClick(mouse.position.ReadValue());
+                Vector2 screenPos = mouse.position.ReadValue();
+                if (mouse.leftButton.wasPressedThisFrame)
+                {
+                    _pressStartedOverUi = _hud.IsPointerOverUi(screenPos);
+                }
+
+                if (mouse.leftButton.wasReleasedThisFrame && !_pressStartedOverUi)
+                {
+                    bool wasDrag = _cameraFramer != null && _cameraFramer.WasDragThisPress;
+                    if (!wasDrag)
+                    {
+                        HandleClick(screenPos);
+                    }
+                }
             }
 
             var keyboard = Keyboard.current;

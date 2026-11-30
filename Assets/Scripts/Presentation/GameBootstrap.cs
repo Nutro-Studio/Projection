@@ -53,14 +53,16 @@ namespace Presentation
 
             _hud.Initialize(session, interaction, crisisDirector);
             _mapPresenter = new ProvinceMapPresenter(session, interaction, views);
-            _mapInput.Initialize(interaction, _hud, _mapCamera);
 
             var edgeTarget = _mapRoot != null ? _mapRoot.gameObject : gameObject;
             var edgeRenderer = edgeTarget.GetComponent<MapEdgeRenderer>() ?? edgeTarget.AddComponent<MapEdgeRenderer>();
             edgeRenderer.BuildEdges(session.Provinces, views);
 
             var cameraFramer = GetComponent<CameraFramer>() ?? gameObject.AddComponent<CameraFramer>();
+            cameraFramer.SetPointerOverUiCheck(_hud.IsPointerOverUi);
             cameraFramer.Frame(_mapCamera, views);
+
+            _mapInput.Initialize(interaction, _hud, _mapCamera, cameraFramer);
         }
 
         private ProvinceView[] SpawnContinentalViews(GeneratedMap generatedMap)

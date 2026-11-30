@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,8 +7,11 @@ namespace Presentation.Map
 {
     public sealed class CameraFramer : MonoBehaviour
     {
+        private const float DragThresholdPixels = 6f;
+
         [SerializeField] private float _padding = 1.08f;
         [SerializeField] private float _zoomSpeed = 1.5f;
+        [SerializeField] private float _keyZoomSpeed = 10f;
         [SerializeField] private float _panSpeed = 1.2f;
         [SerializeField] private float _minOrthoSize = 4f;
         [SerializeField] private float _maxOrthoSize = 22f;
@@ -17,9 +21,22 @@ namespace Presentation.Map
         [SerializeField] private float _leftPanelShare = 0.24f;
 
         private Camera _camera;
+        private Func<Vector2, bool> _isPointerOverUi;
         private Vector2 _minCenter;
         private Vector2 _maxCenter;
         private bool _hasBounds;
+
+        private bool _isPointerDown;
+        private bool _isDragging;
+        private Vector2 _pressScreenPos;
+        private Vector2 _lastDragScreenPos;
+
+        public bool WasDragThisPress => _isDragging;
+
+        public void SetPointerOverUiCheck(Func<Vector2, bool> isPointerOverUi)
+        {
+            _isPointerOverUi = isPointerOverUi;
+        }
 
         public void Frame(Camera targetCamera, IReadOnlyList<ProvinceView> views)
         {
@@ -55,11 +72,10 @@ namespace Presentation.Map
             float halfWidth = (spriteBounds.extents.x * _padding) / Mathf.Max(0.01f, _camera.aspect * freeShare);
             _camera.orthographicSize = Mathf.Clamp(Mathf.Max(halfHeight, halfWidth), _minOrthoSize, _maxOrthoSize);
 
-            // Centre the map in the part of the screen the province panel does not cover.
-            float viewWidth = 2f * _camera.orthographicSize * _camera.aspect;
-            float centerX = spriteBounds.center.x - viewWidth * _leftPanelShare * 0.5f;
+            Vector2 mapCenter = (minPos + maxPos) * 0.5f;
+            float centerX = mapCenter.x - GetLeftPanelWorldOffset();
             Vector3 camPos = _camera.transform.position;
-            _camera.transform.position = new Vector3(centerX, spriteBounds.center.y, camPos.z);
+            _camera.transform.position = new Vector3(centerX, mapCenter.y, camPos.z);
 
             ClampCameraPosition();
         }
@@ -68,24 +84,36 @@ namespace Presentation.Map
         {
             if (_camera == null) return;
 
-            HandlePan();
-            HandleZoomAtCursor();
+            HandleKeyboardAndGamepadPan();
+            HandleMouseDragPan();
+            HandleZoom();
         }
 
-        private void HandlePan()
+        private void HandleKeyboardAndGamepadPan()
         {
-            var keyboard = Keyboard.current;
-            if (keyboard == null) return;
-
             Vector2 dir = Vector2.zero;
-            if (keyboard.leftArrowKey.isPressed) dir.x -= 1f;
-            if (keyboard.rightArrowKey.isPressed) dir.x += 1f;
-            if (keyboard.downArrowKey.isPressed) dir.y -= 1f;
-            if (keyboard.upArrowKey.isPressed) dir.y += 1f;
+
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                if (keyboard.leftArrowKey.isPressed || keyboard.aKey.isPressed) dir.x -= 1f;
+                if (keyboard.rightArrowKey.isPressed || keyboard.dKey.isPressed) dir.x += 1f;
+                if (keyboard.downArrowKey.isPressed || keyboard.sKey.isPressed) dir.y -= 1f;
+                if (keyboard.upArrowKey.isPressed || keyboard.wKey.isPressed) dir.y += 1f;
+            }
+
+            var gamepad = Gamepad.current;
+            if (gamepad != null)
+            {
+                Vector2 stick = gamepad.leftStick.ReadValue();
+                if (stick.sqrMagnitude > 0.0225f) dir += stick;
+
+                Vector2 dpad = gamepad.dpad.ReadValue();
+                if (dpad.sqrMagnitude > 0.01f) dir += dpad;
+            }
 
             if (dir.sqrMagnitude <= 0.001f) return;
 
-            // Scale pan velocity by orthographicSize so panning feels consistent when zoomed in or out
             float step = _panSpeed * _camera.orthographicSize * Time.deltaTime;
             Vector3 pos = _camera.transform.position;
             pos.x += dir.normalized.x * step;
@@ -95,26 +123,102 @@ namespace Presentation.Map
             ClampCameraPosition();
         }
 
-        private void HandleZoomAtCursor()
+        private void HandleMouseDragPan()
         {
             var mouse = Mouse.current;
             if (mouse == null) return;
 
-            float scroll = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(scroll) <= 0.01f) return;
+            Vector2 screenPos = mouse.position.ReadValue();
 
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                bool overUi = _isPointerOverUi != null && _isPointerOverUi(screenPos);
+                _isPointerDown = !overUi;
+                _isDragging = false;
+                _pressScreenPos = screenPos;
+                _lastDragScreenPos = screenPos;
+            }
+
+            if (_isPointerDown && mouse.leftButton.isPressed)
+            {
+                if (!_isDragging && Vector2.Distance(screenPos, _pressScreenPos) >= DragThresholdPixels)
+                {
+                    _isDragging = true;
+                    _lastDragScreenPos = screenPos;
+                }
+
+                if (_isDragging)
+                {
+                    Vector3 worldPrev = _camera.ScreenToWorldPoint(_lastDragScreenPos);
+                    Vector3 worldCurr = _camera.ScreenToWorldPoint(screenPos);
+                    Vector3 delta = worldPrev - worldCurr;
+                    delta.z = 0f;
+
+                    _camera.transform.position += delta;
+                    _lastDragScreenPos = screenPos;
+                    ClampCameraPosition();
+                }
+            }
+
+            if (mouse.leftButton.wasReleasedThisFrame)
+            {
+                _isPointerDown = false;
+            }
+        }
+
+        private void HandleZoom()
+        {
+            var mouse = Mouse.current;
+            if (mouse != null)
+            {
+                float scroll = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(scroll) > 0.01f)
+                {
+                    float delta = -Mathf.Sign(scroll) * _zoomSpeed;
+                    ApplyZoom(delta, mouse.position.ReadValue());
+                }
+            }
+
+            float keyAxis = 0f;
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                if (keyboard.equalsKey.isPressed || keyboard.numpadPlusKey.isPressed || keyboard.pageUpKey.isPressed)
+                {
+                    keyAxis -= 1f; // Zoom in (smaller ortho size)
+                }
+
+                if (keyboard.minusKey.isPressed || keyboard.numpadMinusKey.isPressed || keyboard.pageDownKey.isPressed)
+                {
+                    keyAxis += 1f; // Zoom out (larger ortho size)
+                }
+            }
+
+            var gamepad = Gamepad.current;
+            if (gamepad != null)
+            {
+                if (gamepad.rightTrigger.ReadValue() > 0.2f || gamepad.rightShoulder.isPressed) keyAxis -= 1f;
+                if (gamepad.leftTrigger.ReadValue() > 0.2f || gamepad.leftShoulder.isPressed) keyAxis += 1f;
+            }
+
+            if (Mathf.Abs(keyAxis) > 0.01f)
+            {
+                float visibleCenterScreenX = Screen.width * (_leftPanelShare + (1f - _leftPanelShare) * 0.5f);
+                var anchorScreenPos = new Vector2(visibleCenterScreenX, Screen.height * 0.5f);
+                ApplyZoom(keyAxis * _keyZoomSpeed * Time.deltaTime, anchorScreenPos);
+            }
+        }
+
+        private void ApplyZoom(float delta, Vector2 anchorScreenPos)
+        {
             float prevSize = _camera.orthographicSize;
-            float delta = -Mathf.Sign(scroll) * _zoomSpeed;
             float nextSize = Mathf.Clamp(prevSize + delta, _minOrthoSize, _maxOrthoSize);
             if (Mathf.Approximately(prevSize, nextSize)) return;
 
-            // Anchor the world point under the cursor before and after changing orthographicSize
-            Vector2 screenPos = mouse.position.ReadValue();
-            Vector3 worldBefore = _camera.ScreenToWorldPoint(screenPos);
-
+            Vector3 worldBefore = _camera.ScreenToWorldPoint(anchorScreenPos);
             _camera.orthographicSize = nextSize;
+            Vector3 worldAfter = _camera.ScreenToWorldPoint(anchorScreenPos);
 
-            Vector3 worldAfter = _camera.ScreenToWorldPoint(screenPos);
             Vector3 offset = worldBefore - worldAfter;
             offset.z = 0f;
 
@@ -122,12 +226,19 @@ namespace Presentation.Map
             ClampCameraPosition();
         }
 
+        private float GetLeftPanelWorldOffset()
+        {
+            float viewWidth = 2f * _camera.orthographicSize * _camera.aspect;
+            return viewWidth * _leftPanelShare * 0.5f;
+        }
+
         private void ClampCameraPosition()
         {
             if (!_hasBounds) return;
 
+            float panelOffset = GetLeftPanelWorldOffset();
             Vector3 pos = _camera.transform.position;
-            pos.x = Mathf.Clamp(pos.x, _minCenter.x, _maxCenter.x);
+            pos.x = Mathf.Clamp(pos.x, _minCenter.x - panelOffset, _maxCenter.x - panelOffset);
             pos.y = Mathf.Clamp(pos.y, _minCenter.y, _maxCenter.y);
             _camera.transform.position = pos;
         }
