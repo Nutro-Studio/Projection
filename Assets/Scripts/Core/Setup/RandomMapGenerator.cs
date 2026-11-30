@@ -44,7 +44,9 @@ namespace Core.Setup
         private const int MaxDegree = 4;
         private const float MinNodeDistance = 6.2f;
         private const float IdealSpacing = 8.4f;
-        private const int MaxAttempts = 128;
+        private const float MaxEdgeLength = 13.0f;
+        private const float MinEdgeNodeClearance = 3.0f;
+        private const int MaxAttempts = 512;
 
         public static GeneratedMap Generate21(Random rng = null)
         {
@@ -56,12 +58,19 @@ namespace Core.Setup
                 var edges = ComputeDelaunayEdges(points);
                 var adj = BuildAdjacency(ProvinceCount, edges);
 
+                PruneBadEdges(adj, points);
+
                 if (!HasMinDegree(adj, MinDegree) || !IsConnected(adj))
                 {
                     continue;
                 }
 
                 if (!PruneToDegreeRange(adj, points, random))
+                {
+                    continue;
+                }
+
+                if (!HasValidEdgeGeometry(adj, points))
                 {
                     continue;
                 }
@@ -381,12 +390,15 @@ namespace Core.Setup
                     int nb = neighbors[i];
                     if (adj[nb].Count <= MinDegree) continue;
 
-                    float dx = points[overNode].X - points[nb].X;
-                    float dy = points[overNode].Y - points[nb].Y;
-                    float distSq = dx * dx + dy * dy;
+                    float dist = EdgeLength(points[overNode], points[nb]);
+                    float clearance = MinPointToSegmentDistance(overNode, nb, points);
+                    float clearancePenalty = clearance < MinEdgeNodeClearance
+                        ? (MinEdgeNodeClearance - clearance) * 10000f
+                        : 0f;
+                    float lengthPenalty = dist > MaxEdgeLength ? (dist - MaxEdgeLength) * 2000f + 5000f : 0f;
                     float degreeBonus = adj[nb].Count > MaxDegree ? 1000f : 0f;
                     float jitter = (float)rng.NextDouble() * 5f;
-                    candidates.Add((nb, degreeBonus + distSq + jitter));
+                    candidates.Add((nb, clearancePenalty + lengthPenalty + degreeBonus + dist * dist + jitter));
                 }
 
                 candidates.Sort((a, b) => b.Score.CompareTo(a.Score));
@@ -412,6 +424,98 @@ namespace Core.Setup
             }
 
             return HasMinDegree(adj, MinDegree) && IsConnected(adj);
+        }
+
+        private static void PruneBadEdges(List<int>[] adj, MapPoint[] points)
+        {
+            var badEdges = new List<(int U, int V, float Severity)>();
+            for (int u = 0; u < adj.Length; u++)
+            {
+                for (int i = 0; i < adj[u].Count; i++)
+                {
+                    int v = adj[u][i];
+                    if (u >= v) continue;
+
+                    float dist = EdgeLength(points[u], points[v]);
+                    float clearance = MinPointToSegmentDistance(u, v, points);
+                    if (dist > MaxEdgeLength || clearance < MinEdgeNodeClearance)
+                    {
+                        float severity = (clearance < MinEdgeNodeClearance ? (MinEdgeNodeClearance - clearance) * 100f : 0f)
+                                         + (dist > MaxEdgeLength ? dist - MaxEdgeLength : 0f);
+                        badEdges.Add((u, v, severity));
+                    }
+                }
+            }
+
+            badEdges.Sort((a, b) => b.Severity.CompareTo(a.Severity));
+
+            for (int i = 0; i < badEdges.Count; i++)
+            {
+                int u = badEdges[i].U;
+                int v = badEdges[i].V;
+                if (adj[u].Count <= MinDegree || adj[v].Count <= MinDegree) continue;
+
+                adj[u].Remove(v);
+                adj[v].Remove(u);
+                if (!IsConnected(adj))
+                {
+                    adj[u].Add(v);
+                    adj[v].Add(u);
+                }
+            }
+        }
+
+        private static bool HasValidEdgeGeometry(List<int>[] adj, MapPoint[] points)
+        {
+            for (int u = 0; u < adj.Length; u++)
+            {
+                var neighbors = adj[u];
+                for (int i = 0; i < neighbors.Count; i++)
+                {
+                    int v = neighbors[i];
+                    if (u >= v) continue;
+
+                    if (EdgeLength(points[u], points[v]) > MaxEdgeLength) return false;
+                    if (MinPointToSegmentDistance(u, v, points) < MinEdgeNodeClearance) return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static float EdgeLength(MapPoint a, MapPoint b)
+        {
+            float dx = a.X - b.X;
+            float dy = a.Y - b.Y;
+            return MathF.Sqrt(dx * dx + dy * dy);
+        }
+
+        private static float MinPointToSegmentDistance(int u, int v, MapPoint[] points)
+        {
+            var a = points[u];
+            var b = points[v];
+            float abX = b.X - a.X;
+            float abY = b.Y - a.Y;
+            float abLenSq = abX * abX + abY * abY;
+            float minDist = float.MaxValue;
+
+            for (int w = 0; w < points.Length; w++)
+            {
+                if (w == u || w == v) continue;
+
+                var p = points[w];
+                float t = abLenSq > 1e-6f
+                    ? Math.Clamp(((p.X - a.X) * abX + (p.Y - a.Y) * abY) / abLenSq, 0f, 1f)
+                    : 0f;
+                float projX = a.X + t * abX;
+                float projY = a.Y + t * abY;
+                float dx = p.X - projX;
+                float dy = p.Y - projY;
+                float dist = MathF.Sqrt(dx * dx + dy * dy);
+                if (dist < minDist) minDist = dist;
+            }
+
+            return minDist;
         }
 
         private static bool HasMinDegree(List<int>[] adj, int minDegree)

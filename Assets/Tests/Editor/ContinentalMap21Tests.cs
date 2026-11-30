@@ -15,7 +15,7 @@ namespace Tests.Editor
         [Test]
         public void GenerateRandomMap21_Has21ConnectedNodes_3To4Connections_AndNonOverlappingEdges()
         {
-            for (int seed = 1; seed <= 10; seed++)
+            for (int seed = 1; seed <= 30; seed++)
             {
                 var map = ContinentalMapBuilder.GenerateRandomMap21(new Random(seed));
                 Assert.AreEqual(21, map.Seeds.Length);
@@ -80,6 +80,24 @@ namespace Tests.Editor
                     foreach (int nb in map.Seeds[i].Neighbours)
                     {
                         if (i < nb) edges.Add((i, nb));
+                    }
+                }
+
+                for (int e = 0; e < edges.Count; e++)
+                {
+                    var edge = edges[e];
+                    var pa = map.Positions[edge.U];
+                    var pb = map.Positions[edge.V];
+                    float edgeLen = MathF.Sqrt((pa.X - pb.X) * (pa.X - pb.X) + (pa.Y - pb.Y) * (pa.Y - pb.Y));
+                    Assert.LessOrEqual(edgeLen, 13.01f,
+                        $"Edge ({edge.U},{edge.V}) is too long ({edgeLen:F2}) on seed {seed}.");
+
+                    for (int w = 0; w < map.Positions.Count; w++)
+                    {
+                        if (w == edge.U || w == edge.V) continue;
+                        float clearance = PointToSegmentDistance(map.Positions[w], pa, pb);
+                        Assert.GreaterOrEqual(clearance, 2.99f,
+                            $"Edge ({edge.U},{edge.V}) passes too close ({clearance:F2}) to province {w} on seed {seed}.");
                     }
                 }
 
@@ -248,5 +266,18 @@ namespace Tests.Editor
 
         private static float Cross(MapPoint o, MapPoint a, MapPoint b) =>
             (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
+        private static float PointToSegmentDistance(MapPoint p, MapPoint a, MapPoint b)
+        {
+            float abX = b.X - a.X;
+            float abY = b.Y - a.Y;
+            float abLenSq = abX * abX + abY * abY;
+            float t = abLenSq > 1e-6f
+                ? Math.Clamp(((p.X - a.X) * abX + (p.Y - a.Y) * abY) / abLenSq, 0f, 1f)
+                : 0f;
+            float dx = p.X - (a.X + t * abX);
+            float dy = p.Y - (a.Y + t * abY);
+            return MathF.Sqrt(dx * dx + dy * dy);
+        }
     }
 }
