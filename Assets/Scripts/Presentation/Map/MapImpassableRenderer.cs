@@ -28,6 +28,14 @@ namespace Presentation.Map
         [SerializeField] private float _blendFalloff = 5.5f;
         [SerializeField] private float _borderNoiseStrength = 1.4f;
 
+        [Header("Outer Fog of War (Procedural Clouds)")]
+        [SerializeField] private float _fogPadding = 2.4f;
+        [SerializeField] private float _fogFadeWidth = 3.8f;
+        [SerializeField] private Color _fogLightColor = new(0.95f, 0.96f, 0.99f, 1f);
+        [SerializeField] private Color _fogShadowColor = new(0.56f, 0.65f, 0.78f, 1f);
+        [SerializeField] private float _fogNoiseScale = 0.14f;
+        [SerializeField] private Vector2 _fogWindSpeed = new(0.22f, 0.10f);
+
         private readonly List<GameObject> _objects = new();
         private readonly List<Mesh> _meshes = new();
         private readonly List<Material> _materials = new();
@@ -70,6 +78,12 @@ namespace Presentation.Map
                     if (outerMesh != null)
                     {
                         CreateLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -4, 0.25f);
+                    }
+
+                    var fogMesh = BuildOuterFogMesh(holeCcw);
+                    if (fogMesh != null)
+                    {
+                        CreateOuterFogObject(fogMesh);
                     }
                 }
             }
@@ -508,6 +522,137 @@ namespace Presentation.Map
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        private Mesh BuildOuterFogMesh(List<Vector2> outerBoundaryCcw)
+        {
+            var paddedFogInner = TryOutsetPolygon(outerBoundaryCcw, _outerPadding + _fogPadding);
+            var paddedFogOpaque = TryOutsetPolygon(outerBoundaryCcw, _outerPadding + _fogPadding + _fogFadeWidth);
+            var fogInnerCcw = SmoothClosedPolygon(paddedFogInner, _smoothingIterations);
+            var fogOpaqueCcw = SmoothClosedPolygon(paddedFogOpaque, _smoothingIterations);
+            if (fogInnerCcw.Count < 3 || fogOpaqueCcw.Count != fogInnerCcw.Count) return null;
+
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var colors = new List<Color>();
+            var triangles = new List<int>();
+
+            // 1. Coastal fade strip: alpha 0 at fogInnerCcw -> alpha 1 at fogOpaqueCcw
+            int n = fogInnerCcw.Count;
+            int stripBase = vertices.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 pIn = fogInnerCcw[i];
+                Vector2 pOut = fogOpaqueCcw[i];
+                vertices.Add(new Vector3(pIn.x, pIn.y, 0f));
+                uvs.Add(pIn * _textureScale);
+                colors.Add(new Color(1f, 1f, 1f, 0f));
+
+                vertices.Add(new Vector3(pOut.x, pOut.y, 0f));
+                uvs.Add(pOut * _textureScale);
+                colors.Add(new Color(1f, 1f, 1f, 1f));
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                int nextI = (i + 1) % n;
+                int a0 = stripBase + i * 2;
+                int a1 = a0 + 1;
+                int b0 = stripBase + nextI * 2;
+                int b1 = b0 + 1;
+
+                triangles.Add(a0);
+                triangles.Add(b0);
+                triangles.Add(b1);
+
+                triangles.Add(a0);
+                triangles.Add(b1);
+                triangles.Add(a1);
+            }
+
+            // 2. Full outer ocean cloud cover from fogOpaqueCcw out to _outerExtent (alpha = 1)
+            var holeCw = new List<Vector2>(fogOpaqueCcw);
+            holeCw.Reverse();
+
+            int rightIdx = 0;
+            for (int i = 1; i < holeCw.Count; i++)
+            {
+                if (holeCw[i].x > holeCw[rightIdx].x) rightIdx = i;
+            }
+
+            Vector2 bridgeHolePt = holeCw[rightIdx];
+            float ext = Mathf.Max(_outerExtent, Mathf.Abs(bridgeHolePt.x) + 40f);
+            Vector2 bridgeOuterPt = new(ext, bridgeHolePt.y);
+
+            var combined = new List<Vector2>(holeCw.Count + 7)
+            {
+                new(-ext, -ext),
+                new(ext, -ext),
+                bridgeOuterPt
+            };
+
+            for (int i = 0; i <= holeCw.Count; i++)
+            {
+                combined.Add(holeCw[(rightIdx + i) % holeCw.Count]);
+            }
+
+            combined.Add(bridgeOuterPt);
+            combined.Add(new Vector2(ext, ext));
+            combined.Add(new Vector2(-ext, ext));
+
+            int outerBase = vertices.Count;
+            TriangulateCcw(combined, vertices, uvs, triangles);
+            for (int i = outerBase; i < vertices.Count; i++)
+            {
+                colors.Add(new Color(1f, 1f, 1f, 1f));
+            }
+
+            if (triangles.Count == 0) return null;
+
+            var mesh = new Mesh { name = "OuterFogOfWarMesh" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private void CreateOuterFogObject(Mesh mesh)
+        {
+            var go = new GameObject("OuterFogOfWar");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, -0.10f);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+
+            var mr = go.AddComponent<MeshRenderer>();
+            var fogShader = Shader.Find("Projection/ProceduralFogClouds");
+            Material mat;
+            if (fogShader != null)
+            {
+                mat = new Material(fogShader);
+                mat.SetColor("_CloudLightColor", _fogLightColor);
+                mat.SetColor("_CloudShadowColor", _fogShadowColor);
+                mat.SetFloat("_NoiseScale", _fogNoiseScale);
+                mat.SetVector("_WindSpeed", new Vector4(_fogWindSpeed.x, _fogWindSpeed.y, 0f, 0f));
+            }
+            else
+            {
+                mat = new Material(Shader.Find("Sprites/Default"))
+                {
+                    color = _fogLightColor
+                };
+            }
+
+            mr.sharedMaterial = mat;
+            mr.sortingOrder = 5;
+
+            _objects.Add(go);
+            _meshes.Add(mesh);
+            _materials.Add(mat);
         }
 
         private static List<Vector2> ExtractPoints(IReadOnlyList<int> cycle, IReadOnlyList<MapPoint> positions)
