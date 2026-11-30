@@ -20,7 +20,11 @@ namespace Presentation.Map
         [SerializeField] private float _interiorPadding = 1.25f;
         [SerializeField] private float _outerPadding = 1.6f;
         [SerializeField] private float _beachWidth = 0.22f;
-        [SerializeField] private int _smoothingIterations = 3;
+        [SerializeField] private float _shorelineSegmentLength = 1.15f;
+        [SerializeField] private float _interiorIndentAmplitude = 0.18f;
+        [SerializeField] private float _outerIndentAmplitude = 0.55f;
+        [SerializeField] private int _interiorBezierSamples = 10;
+        [SerializeField] private int _outerSmoothingIterations = 2;
         [SerializeField] private float _outerExtent = 120f;
         [SerializeField] private float _textureScale = 0.15f;
         [SerializeField] private float _passableTextureScale = 0.22f;
@@ -62,7 +66,8 @@ namespace Presentation.Map
             {
                 var holeCcw = ExtractPoints(faces.OuterBoundary, positions);
                 var paddedHoleCcw = TryOutsetPolygon(holeCcw, _outerPadding);
-                var roundedHoleCcw = SmoothClosedPolygon(paddedHoleCcw, _smoothingIterations);
+                var roundedHoleCcw = IndentAndSmoothPolygon(
+                    paddedHoleCcw, _shorelineSegmentLength, _outerIndentAmplitude, _outerSmoothingIterations);
 
                 if (roundedHoleCcw.Count >= 3)
                 {
@@ -205,7 +210,8 @@ namespace Presentation.Map
                 var padded = TryInsetPolygon(poly, _interiorPadding);
                 if (padded == null) continue;
 
-                var rounded = SmoothClosedPolygon(padded, _smoothingIterations);
+                var rounded = BuildBezierLakePolygon(
+                    padded, _interiorBezierSamples, _interiorIndentAmplitude);
                 if (rounded.Count >= 3)
                 {
                     beachPolygons.Add(rounded);
@@ -577,8 +583,8 @@ namespace Presentation.Map
         {
             var paddedFogInner = TryOutsetPolygon(outerBoundaryCcw, _outerPadding + _fogPadding);
             var paddedFogOpaque = TryOutsetPolygon(outerBoundaryCcw, _outerPadding + _fogPadding + _fogFadeWidth);
-            var fogInnerCcw = SmoothClosedPolygon(paddedFogInner, _smoothingIterations);
-            var fogOpaqueCcw = SmoothClosedPolygon(paddedFogOpaque, _smoothingIterations);
+            var fogInnerCcw = SmoothClosedPolygon(paddedFogInner, _outerSmoothingIterations);
+            var fogOpaqueCcw = SmoothClosedPolygon(paddedFogOpaque, _outerSmoothingIterations);
             if (fogInnerCcw.Count < 3 || fogOpaqueCcw.Count != fogInnerCcw.Count) return null;
 
             var vertices = new List<Vector3>();
@@ -835,6 +841,113 @@ namespace Presentation.Map
             float d4 = Cross(a, b, d);
             return ((d1 > 0f && d2 < 0f) || (d1 < 0f && d2 > 0f))
                 && ((d3 > 0f && d4 < 0f) || (d3 < 0f && d4 > 0f));
+        }
+
+        private static List<Vector2> BuildBezierLakePolygon(
+            List<Vector2> poly,
+            int samplesPerCorner,
+            float indentAmplitude)
+        {
+            int n = poly.Count;
+            if (n < 3) return poly;
+
+            int steps = Mathf.Max(4, samplesPerCorner);
+            var bezierPts = new List<Vector2>(n * steps);
+
+            // Closed quadratic Bezier spline through edge midpoints with corners as control points
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 prev = poly[(i - 1 + n) % n];
+                Vector2 ctrl = poly[i];
+                Vector2 next = poly[(i + 1) % n];
+
+                Vector2 a = (prev + ctrl) * 0.5f;
+                Vector2 c = (ctrl + next) * 0.5f;
+
+                for (int s = 0; s < steps; s++)
+                {
+                    float t = (float)s / steps;
+                    float u = 1f - t;
+                    Vector2 pt = (u * u) * a + (2f * u * t) * ctrl + (t * t) * c;
+                    bezierPts.Add(pt);
+                }
+            }
+
+            if (indentAmplitude <= 0.001f)
+            {
+                return bezierPts;
+            }
+
+            // Apply gentle shoreline coves/peninsulas along the smooth Bezier curve
+            int count = bezierPts.Count;
+            var varied = new List<Vector2>(count);
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 pPrev = bezierPts[(i - 1 + count) % count];
+                Vector2 pCurr = bezierPts[i];
+                Vector2 pNext = bezierPts[(i + 1) % count];
+
+                Vector2 tangent = pNext - pPrev;
+                float len = tangent.magnitude;
+                if (len < 1e-4f)
+                {
+                    varied.Add(pCurr);
+                    continue;
+                }
+
+                Vector2 outwardNormal = new(tangent.y / len, -tangent.x / len);
+                float n1 = Mathf.Sin(pCurr.x * 1.10f + pCurr.y * 0.90f) * 0.60f;
+                float n2 = Mathf.Cos(pCurr.x * 2.25f - pCurr.y * 1.95f) * 0.40f;
+                float offset = (n1 + n2) * indentAmplitude;
+
+                varied.Add(pCurr + outwardNormal * offset);
+            }
+
+            return SmoothClosedPolygon(varied, 1);
+        }
+
+        private static List<Vector2> IndentAndSmoothPolygon(
+            List<Vector2> poly,
+            float segmentLength,
+            float indentAmplitude,
+            int smoothingIterations)
+        {
+            if (poly.Count < 3 || indentAmplitude <= 0.001f || segmentLength <= 0.05f)
+            {
+                return SmoothClosedPolygon(poly, smoothingIterations);
+            }
+
+            var indented = new List<Vector2>(poly.Count * 4);
+            int n = poly.Count;
+
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = poly[i];
+                Vector2 b = poly[(i + 1) % n];
+                Vector2 edge = b - a;
+                float len = edge.magnitude;
+                if (len < 1e-4f) continue;
+
+                Vector2 outwardNormal = new(edge.y / len, -edge.x / len);
+                int steps = Mathf.Max(2, Mathf.CeilToInt(len / segmentLength));
+
+                for (int s = 0; s < steps; s++)
+                {
+                    float t = (float)s / steps;
+                    Vector2 pt = Vector2.Lerp(a, b, t);
+
+                    // Taper near corners so sharp turns stay clean while mid-edges form bays/peninsulas
+                    float cornerTaper = Mathf.Sin(t * Mathf.PI);
+                    float n1 = Mathf.Sin(pt.x * 1.15f + pt.y * 0.85f) * 0.55f;
+                    float n2 = Mathf.Cos(pt.x * 2.45f - pt.y * 2.15f) * 0.30f;
+                    float n3 = Mathf.Sin(pt.x * 4.30f + pt.y * 3.90f) * 0.15f;
+                    float offset = (n1 + n2 + n3) * indentAmplitude * cornerTaper;
+
+                    indented.Add(pt + outwardNormal * offset);
+                }
+            }
+
+            return SmoothClosedPolygon(indented, smoothingIterations);
         }
 
         private static List<Vector2> SmoothClosedPolygon(List<Vector2> poly, int iterations)
