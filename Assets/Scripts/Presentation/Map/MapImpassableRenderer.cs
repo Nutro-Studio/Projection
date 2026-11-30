@@ -11,12 +11,15 @@ namespace Presentation.Map
     public sealed class MapImpassableRenderer : MonoBehaviour
     {
         [SerializeField] private Color _interiorColor = new(0.16f, 0.72f, 0.80f, 0.92f);
-        [SerializeField] private Color _outerColor = new(0.10f, 0.24f, 0.30f, 1f);
+        [SerializeField] private Color _outerColor = new(0.16f, 0.72f, 0.80f, 1f);
         [SerializeField] private Color _passableLandTint = new(0.82f, 0.86f, 0.78f, 1f);
+        [SerializeField] private Color _beachColor = new(0.90f, 0.82f, 0.58f, 1f);
         [SerializeField] private Texture2D _interiorTexture;
         [SerializeField] private Texture2D _outerTexture;
+        [SerializeField] private Texture2D _beachTexture;
         [SerializeField] private float _interiorPadding = 1.25f;
         [SerializeField] private float _outerPadding = 1.6f;
+        [SerializeField] private float _beachWidth = 0.22f;
         [SerializeField] private int _smoothingIterations = 3;
         [SerializeField] private float _outerExtent = 120f;
         [SerializeField] private float _textureScale = 0.15f;
@@ -45,6 +48,7 @@ namespace Presentation.Map
             if (seeds == null || positions == null || seeds.Count == 0) return;
 
             var faces = PlanarFaceExtractor.Extract(seeds, positions);
+            var beachPolygons = new List<List<Vector2>>();
 
             if (faces.OuterBoundary.Count >= 3)
             {
@@ -54,6 +58,8 @@ namespace Presentation.Map
 
                 if (roundedHoleCcw.Count >= 3)
                 {
+                    beachPolygons.Add(roundedHoleCcw);
+
                     var passableMesh = BuildPassableLandMesh(roundedHoleCcw);
                     if (passableMesh != null)
                     {
@@ -63,17 +69,26 @@ namespace Presentation.Map
                     var outerMesh = BuildOuterMeshFromRoundedHole(roundedHoleCcw);
                     if (outerMesh != null)
                     {
-                        CreateLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -3, 0.25f);
+                        CreateLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -4, 0.25f);
                     }
                 }
             }
 
             if (faces.InteriorImpassableFaces.Count > 0)
             {
-                var interiorMesh = BuildInteriorMesh(faces.InteriorImpassableFaces, positions);
+                var interiorMesh = BuildInteriorMesh(faces.InteriorImpassableFaces, positions, beachPolygons);
                 if (interiorMesh != null)
                 {
-                    CreateLayerObject("InteriorImpassable", interiorMesh, _interiorColor, _interiorTexture, -2, 0.20f);
+                    CreateLayerObject("InteriorImpassable", interiorMesh, _interiorColor, _interiorTexture, -3, 0.20f);
+                }
+            }
+
+            if (beachPolygons.Count > 0 && _beachWidth > 0.01f)
+            {
+                var beachMesh = BuildBeachMesh(beachPolygons);
+                if (beachMesh != null)
+                {
+                    CreateLayerObject("Beaches", beachMesh, _beachColor, _beachTexture, -2, 0.15f);
                 }
             }
         }
@@ -114,7 +129,8 @@ namespace Presentation.Map
 
         private Mesh BuildInteriorMesh(
             IReadOnlyList<IReadOnlyList<int>> interiorFaces,
-            IReadOnlyList<MapPoint> positions)
+            IReadOnlyList<MapPoint> positions,
+            List<List<Vector2>> beachPolygons)
         {
             var vertices = new List<Vector3>();
             var uvs = new List<Vector2>();
@@ -127,7 +143,11 @@ namespace Presentation.Map
                 if (padded == null) continue;
 
                 var rounded = SmoothClosedPolygon(padded, _smoothingIterations);
-                TriangulateCcw(rounded, vertices, uvs, triangles);
+                if (rounded.Count >= 3)
+                {
+                    beachPolygons.Add(rounded);
+                    TriangulateCcw(rounded, vertices, uvs, triangles);
+                }
             }
 
             if (triangles.Count == 0) return null;
@@ -135,6 +155,82 @@ namespace Presentation.Map
             var mesh = new Mesh { name = "InteriorImpassableMesh" };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private Mesh BuildBeachMesh(List<List<Vector2>> shorelines)
+        {
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var colors = new List<Color>();
+            var triangles = new List<int>();
+
+            float halfWidth = _beachWidth * 0.5f;
+            float opaqueHalfWidth = _beachWidth * 0.18f;
+            float[] offsets = { -halfWidth, -opaqueHalfWidth, opaqueHalfWidth, halfWidth };
+            float[] alphas = { 0f, 1f, 1f, 0f };
+
+            for (int s = 0; s < shorelines.Count; s++)
+            {
+                var poly = shorelines[s];
+                int n = poly.Count;
+                if (n < 3) continue;
+
+                int baseVert = vertices.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    Vector2 prev = poly[(i - 1 + n) % n];
+                    Vector2 curr = poly[i];
+                    Vector2 next = poly[(i + 1) % n];
+
+                    Vector2 d1 = (curr - prev).normalized;
+                    Vector2 d2 = (next - curr).normalized;
+                    Vector2 tangent = d1 + d2;
+                    tangent = tangent.sqrMagnitude > 1e-6f ? tangent.normalized : d1;
+                    Vector2 outwardNormal = new(tangent.y, -tangent.x);
+
+                    for (int r = 0; r < 4; r++)
+                    {
+                        Vector2 p = curr + outwardNormal * offsets[r];
+                        vertices.Add(new Vector3(p.x, p.y, 0f));
+                        uvs.Add(p * _textureScale);
+                        colors.Add(new Color(1f, 1f, 1f, alphas[r]));
+                    }
+                }
+
+                for (int i = 0; i < n; i++)
+                {
+                    int nextI = (i + 1) % n;
+                    int rowA = baseVert + i * 4;
+                    int rowB = baseVert + nextI * 4;
+
+                    for (int r = 0; r < 3; r++)
+                    {
+                        int a0 = rowA + r;
+                        int a1 = rowA + r + 1;
+                        int b0 = rowB + r;
+                        int b1 = rowB + r + 1;
+
+                        triangles.Add(a0);
+                        triangles.Add(b0);
+                        triangles.Add(b1);
+
+                        triangles.Add(a0);
+                        triangles.Add(b1);
+                        triangles.Add(a1);
+                    }
+                }
+            }
+
+            if (triangles.Count == 0) return null;
+
+            var mesh = new Mesh { name = "BeachesMesh" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(colors);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -205,7 +301,7 @@ namespace Presentation.Map
             }
 
             mr.sharedMaterial = mat;
-            mr.sortingOrder = -4;
+            mr.sortingOrder = -5;
 
             _objects.Add(go);
             _meshes.Add(mesh);
