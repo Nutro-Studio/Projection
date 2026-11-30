@@ -77,7 +77,7 @@ namespace Presentation.Map
                     var outerMesh = BuildOuterMeshFromRoundedHole(roundedHoleCcw);
                     if (outerMesh != null)
                     {
-                        CreateLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -4, 0.25f);
+                        CreateWaterLayerObject("OuterImpassable", outerMesh, _outerColor, _outerTexture, -4, 0.25f, isLake: false);
                     }
 
                     var fogMesh = BuildOuterFogMesh(holeCcw);
@@ -93,7 +93,7 @@ namespace Presentation.Map
                 var interiorMesh = BuildInteriorMesh(faces.InteriorImpassableFaces, positions, beachPolygons);
                 if (interiorMesh != null)
                 {
-                    CreateLayerObject("InteriorImpassable", interiorMesh, _interiorColor, _interiorTexture, -3, 0.20f);
+                    CreateWaterLayerObject("InteriorImpassable", interiorMesh, _interiorColor, _interiorTexture, -3, 0.20f, isLake: true);
                 }
             }
 
@@ -105,6 +105,55 @@ namespace Presentation.Map
                     CreateLayerObject("Beaches", beachMesh, _beachColor, _beachTexture, -2, 0.15f);
                 }
             }
+        }
+
+        private void CreateWaterLayerObject(
+            string objectName,
+            Mesh mesh,
+            Color tint,
+            Texture2D texture,
+            int sortingOrder,
+            float zOffset,
+            bool isLake)
+        {
+            var go = new GameObject(objectName);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, zOffset);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+
+            var mr = go.AddComponent<MeshRenderer>();
+            var waterShader = Shader.Find("Projection/ProceduralWaterWaves");
+            Material mat;
+            if (waterShader != null)
+            {
+                mat = new Material(waterShader);
+                mat.SetColor("_Color", tint);
+                mat.SetFloat("_TextureScale", _textureScale);
+                mat.SetFloat("_IsLake", isLake ? 1f : 0f);
+                mat.SetFloat("_WaveSpeed", isLake ? 0.65f : 1.05f);
+            }
+            else
+            {
+                mat = new Material(Shader.Find("Sprites/Default"))
+                {
+                    color = tint
+                };
+            }
+
+            if (texture != null)
+            {
+                texture.wrapMode = TextureWrapMode.Repeat;
+                mat.mainTexture = texture;
+            }
+
+            mr.sharedMaterial = mat;
+            mr.sortingOrder = sortingOrder;
+
+            _objects.Add(go);
+            _meshes.Add(mesh);
+            _materials.Add(mat);
         }
 
         private void CreateLayerObject(
