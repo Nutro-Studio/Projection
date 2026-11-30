@@ -24,6 +24,7 @@ namespace Core.Simulation
         public int QualifyingCaravanRoutesThisTurn;
         public int TurnNumber = 1;
         public int PendingGuildCapitalPlayerId = -1;
+        public int PendingGuildTransitionPostsRemaining = 0;
         public bool IsGameOver;
 
         public event Action StateChanged;

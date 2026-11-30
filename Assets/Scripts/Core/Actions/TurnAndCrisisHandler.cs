@@ -374,42 +374,18 @@ namespace Core.Actions
 
         private void SetupGuildTransitionCapitals(int playerId)
         {
-            int ownCapitalId = FindCapitalProvinceId(playerId, preferRebelCells: false);
-            if (ownCapitalId >= 0)
-            {
-                var cap = _state.Provinces[ownCapitalId];
-                var units = new List<UnitInstance>(cap.Units);
-                bool hasTrader = false;
-                for (int u = 0; u < units.Count; u++)
-                {
-                    if (units[u].OwnerPlayerId == playerId && units[u].Type == UnitType.Trader)
-                    {
-                        hasTrader = true;
-                        break;
-                    }
-                }
-
-                if (!hasTrader)
-                {
-                    units.Add(
-                        new UnitInstance(_state.NextUnitId++, playerId, FactionType.Guilds, UnitType.Trader, 1, 1));
-                }
-
-                _state.SetProvince(cap.WithTradingPost(playerId).WithUnits(units));
-            }
-
-            bool hasValidSecondTarget = false;
+            int available = 0;
             for (int i = 0; i < _state.Provinces.Length; i++)
             {
-                var p = _state.Provinces[i];
-                if (p.OwnerId != playerId && !p.HasTradingPost)
+                if (!_state.Provinces[i].HasTradingPost)
                 {
-                    hasValidSecondTarget = true;
-                    break;
+                    available++;
                 }
             }
 
-            _state.PendingGuildCapitalPlayerId = hasValidSecondTarget ? playerId : -1;
+            int postsToPlace = Math.Min(2, available);
+            _state.PendingGuildCapitalPlayerId = postsToPlace > 0 ? playerId : -1;
+            _state.PendingGuildTransitionPostsRemaining = postsToPlace;
         }
 
         private int FindCapitalProvinceId(int playerId, bool preferRebelCells)
@@ -527,6 +503,16 @@ namespace Core.Actions
                         if (nextTurns > 0)
                         {
                             updated.Add(unit with { RemainingLevyTurns = nextTurns });
+                        }
+                        else if (unit.OriginalOwnerPlayerId >= 0)
+                        {
+                            updated.Add(unit with
+                            {
+                                OwnerPlayerId = unit.OriginalOwnerPlayerId,
+                                HasActed = false,
+                                RemainingLevyTurns = -1,
+                                OriginalOwnerPlayerId = -1
+                            });
                         }
                     }
                     else

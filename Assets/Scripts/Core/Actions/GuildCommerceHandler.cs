@@ -452,11 +452,15 @@ namespace Core.Actions
             }
 
             var units = new List<UnitInstance>(province.Units);
-            units[sourceUnitIdx] = units[sourceUnitIdx] with
+            var sourceUnit = units[sourceUnitIdx];
+            units[sourceUnitIdx] = sourceUnit with
             {
                 OwnerPlayerId = player.PlayerId,
                 HasActed = false,
-                RemainingLevyTurns = _state.Config.LevyDurationTurns
+                RemainingLevyTurns = _state.Config.LevyDurationTurns,
+                OriginalOwnerPlayerId = sourceUnit.OriginalOwnerPlayerId >= 0
+                    ? sourceUnit.OriginalOwnerPlayerId
+                    : sourcePlayerId
             };
 
             _state.AddGold(_state.CurrentPlayerIndex, -goldPrice);
@@ -516,7 +520,9 @@ namespace Core.Actions
             if (_state.IsGameOver) return ActionResult.GameOver;
 
             var player = _state.CurrentPlayer;
-            if (_state.PendingGuildCapitalPlayerId != player.PlayerId || player.Faction != FactionType.Guilds)
+            if (_state.PendingGuildCapitalPlayerId != player.PlayerId
+                || _state.PendingGuildTransitionPostsRemaining <= 0
+                || player.Faction != FactionType.Guilds)
             {
                 return ActionResult.InvalidRulesetShift;
             }
@@ -527,7 +533,7 @@ namespace Core.Actions
             }
 
             var province = _state.Provinces[provinceId];
-            if (province.OwnerId == player.PlayerId || province.HasTradingPost)
+            if (province.HasTradingPost)
             {
                 return ActionResult.AlreadyBuilt;
             }
@@ -540,7 +546,27 @@ namespace Core.Actions
             }
 
             _state.SetProvince(province.WithTradingPost(player.PlayerId).WithUnits(updatedUnits));
-            _state.PendingGuildCapitalPlayerId = -1;
+            _state.PendingGuildTransitionPostsRemaining--;
+
+            bool hasRemainingTarget = false;
+            if (_state.PendingGuildTransitionPostsRemaining > 0)
+            {
+                for (int i = 0; i < _state.Provinces.Length; i++)
+                {
+                    if (!_state.Provinces[i].HasTradingPost)
+                    {
+                        hasRemainingTarget = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasRemainingTarget)
+            {
+                _state.PendingGuildTransitionPostsRemaining = 0;
+                _state.PendingGuildCapitalPlayerId = -1;
+            }
+
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }

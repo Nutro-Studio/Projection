@@ -37,6 +37,14 @@ namespace Presentation.Hud
             _ => type.ToString()
         };
 
+        public static string UnitPanelTitle(UnitType type) => $"{UnitTypeName(type)} Units";
+
+        public static string UnitPanelSummary(int total, int movable) =>
+            $"{total} stationed ({movable} ready to move)";
+
+        public static string ShiftDialogSubtitle(PlayerProfile player) =>
+            $"Current faction: Player {player.PlayerId} ({Faction(player.Faction)})";
+
         public static string UnitFilter(UnitType? filter) =>
             filter.HasValue ? $"Type: {UnitTypeName(filter.Value)}" : "Type: All";
 
@@ -246,10 +254,16 @@ namespace Presentation.Hud
             _ => string.Empty
         };
 
-        public static string Hint(bool hasSelection, bool isTargetingMove, bool isSelectingGuildCapital = false)
+        public static string Hint(
+            bool hasSelection,
+            bool isTargetingMove,
+            bool isSelectingGuildCapital = false,
+            int remainingGuildPosts = 0)
         {
             if (isSelectingGuildCapital)
-                return "Select an enemy or neutral province to place your second free Trading Post.";
+                return remainingGuildPosts > 0
+                    ? $"Select a highlighted province to place a free Trading Post ({remainingGuildPosts} remaining)."
+                    : "Select a highlighted province to place your free Trading Post.";
             if (isTargetingMove) return "Click a highlighted province to move. Esc cancels.";
 
             return hasSelection

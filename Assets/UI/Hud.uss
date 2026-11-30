@@ -57,6 +57,14 @@
     background-image: url("../Art/Kenney/Icons/pawn.png");
 }
 
+.icon--missionary {
+    background-image: url("../Art/Kenney/Icons/chess_bishop.png");
+}
+
+.icon--trader {
+    background-image: url("../Art/Kenney/Icons/pouch.png");
+}
+
 .icon--fort {
     background-image: url("../Art/Kenney/Icons/structure_tower.png");
 }
@@ -166,6 +174,108 @@
 
 .province-panel {
     width: 280px;
+}
+
+.unit-panel {
+    width: 280px;
+    margin-left: 12px;
+}
+
+.unit-header-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.unit-title {
+    flex-grow: 1;
+    margin-bottom: 0;
+}
+
+.close-button {
+    width: 28px;
+    height: 28px;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+
+.section-label {
+    margin-top: 8px;
+    margin-bottom: 4px;
+    padding: 0;
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: var(--ink);
+}
+
+.unit-icon-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+
+.unit-chip {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 8px;
+    margin: 0 6px 6px 0;
+    border-width: 2px;
+    border-color: rgba(58, 38, 22, 0.35);
+    border-radius: 6px;
+    background-color: rgba(255, 250, 235, 0.55);
+}
+
+.unit-chip--selectable:hover {
+    background-color: rgba(255, 245, 210, 0.95);
+    border-color: rgb(180, 130, 40);
+}
+
+.unit-chip--selected {
+    background-color: rgba(255, 224, 130, 0.95);
+    border-color: rgb(210, 140, 20);
+}
+
+.unit-chip--enemy {
+    opacity: 0.78;
+}
+
+.unit-chip__dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    margin-right: 5px;
+    flex-shrink: 0;
+}
+
+.unit-chip__icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 4px;
+    flex-shrink: 0;
+    -unity-background-image-tint-color: var(--ink);
+}
+
+.unit-chip__count {
+    padding: 0;
+    margin: 0;
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: var(--ink);
+}
+
+.actions-container {
+    margin-top: 6px;
+}
+
+.top-shift-button {
+    margin-top: 0;
+    margin-right: 16px;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.shift-card {
+    width: 360px;
 }
 
 .action-button {

@@ -162,9 +162,12 @@ namespace Tests.Editor
             Assert.AreEqual(1,
                 session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary)[0].RemainingLevyTurns);
 
-            // End 5th Guilds turn -> levy expires
+            // End 5th Guilds turn -> levy expires and returns to original owner
             session.EndTurn();
             Assert.AreEqual(0, session.GetUnitsForPlayer(1, GuildPlayer, UnitType.RegularMilitary).Count);
+            var returned = session.GetUnitsForPlayer(1, MilitantPlayer, UnitType.RegularMilitary);
+            Assert.AreEqual(1, returned.Count);
+            Assert.AreEqual(-1, returned[0].RemainingLevyTurns);
         }
 
         [Test]

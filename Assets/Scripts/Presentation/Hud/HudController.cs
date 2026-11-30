@@ -26,19 +26,29 @@ namespace Presentation.Hud
         private Label _goldLabel;
         private Label _vpLabel;
         private Label _turnLabel;
+        private Button _factionShiftButton;
         private VisualElement _provincePanel;
         private Label _provinceName;
         private Label _provinceOwner;
-        private Label _provinceUnits;
         private Label _provinceFort;
-        private Button _buyButton;
+        private Label _unitListLabel;
+        private VisualElement _provinceUnitList;
+        private VisualElement _provinceActionsContainer;
+        private VisualElement _unitPanel;
+        private VisualElement _unitPanelIcon;
+        private Label _unitPanelTitle;
+        private Button _unitCloseButton;
+        private Label _unitPanelSummary;
         private Button _moveButton;
         private VisualElement _splitRow;
-        private Button _filterTypeButton;
         private Label _moveCountLabel;
         private Button _moveFewerButton;
         private Button _moveMoreButton;
-        private VisualElement _dynamicActionsContainer;
+        private VisualElement _unitActionsContainer;
+        private VisualElement _shiftOverlay;
+        private Label _shiftSubtitle;
+        private VisualElement _shiftActionsContainer;
+        private Button _shiftCloseButton;
         private Button _endTurnButton;
         private Label _statusLabel;
         private Label _banner;
@@ -91,31 +101,37 @@ namespace Presentation.Hud
             _root.pickingMode = PickingMode.Ignore;
             _playerFlag = root.Q<VisualElement>("player-flag");
             _playerLabel = root.Q<Label>("player-label");
+            _apLabel = root.Q<Label>("ap-label");
             _goldLabel = root.Q<Label>("gold-label");
             _vpLabel = root.Q<Label>("vp-label");
             _turnLabel = root.Q<Label>("turn-label");
-
-            _apLabel = root.Q<Label>("ap-label");
-            if (_apLabel == null)
-            {
-                _apLabel = new Label { name = "ap-label" };
-                _apLabel.style.marginLeft = 12;
-                _apLabel.style.marginRight = 12;
-                _apLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-                _goldLabel.parent?.Insert(_goldLabel.parent.IndexOf(_goldLabel), _apLabel);
-            }
+            _factionShiftButton = root.Q<Button>("faction-shift-button");
 
             _provincePanel = root.Q<VisualElement>("province-panel");
             _provinceName = root.Q<Label>("province-name");
             _provinceOwner = root.Q<Label>("province-owner");
-            _provinceUnits = root.Q<Label>("province-units");
             _provinceFort = root.Q<Label>("province-fort");
-            _buyButton = root.Q<Button>("buy-button");
+            _unitListLabel = root.Q<Label>("unit-list-label");
+            _provinceUnitList = root.Q<VisualElement>("province-unit-list");
+            _provinceActionsContainer = root.Q<VisualElement>("province-actions-container");
+
+            _unitPanel = root.Q<VisualElement>("unit-panel");
+            _unitPanelIcon = root.Q<VisualElement>("unit-panel-icon");
+            _unitPanelTitle = root.Q<Label>("unit-panel-title");
+            _unitCloseButton = root.Q<Button>("unit-close-button");
+            _unitPanelSummary = root.Q<Label>("unit-panel-summary");
             _moveButton = root.Q<Button>("move-button");
             _splitRow = root.Q<VisualElement>("split-row");
             _moveCountLabel = root.Q<Label>("move-count-label");
             _moveFewerButton = root.Q<Button>("move-fewer-button");
             _moveMoreButton = root.Q<Button>("move-more-button");
+            _unitActionsContainer = root.Q<VisualElement>("unit-actions-container");
+
+            _shiftOverlay = root.Q<VisualElement>("shift-overlay");
+            _shiftSubtitle = root.Q<Label>("shift-subtitle");
+            _shiftActionsContainer = root.Q<VisualElement>("shift-actions-container");
+            _shiftCloseButton = root.Q<Button>("shift-close-button");
+
             _endTurnButton = root.Q<Button>("end-turn-button");
             _statusLabel = root.Q<Label>("status-label");
             _banner = root.Q<Label>("ruleset-banner");
@@ -123,27 +139,9 @@ namespace Presentation.Hud
             _victoryLabel = root.Q<Label>("victory-label");
             _diceRoll = new DiceRollView(root);
 
-            _filterTypeButton = root.Q<Button>("filter-type-button");
-            if (_filterTypeButton == null)
-            {
-                _filterTypeButton = new Button { name = "filter-type-button", focusable = false };
-                _filterTypeButton.AddToClassList("action-button");
-                _filterTypeButton.AddToClassList("action-button--compact");
-                _splitRow.parent.Insert(_splitRow.parent.IndexOf(_splitRow), _filterTypeButton);
-            }
-
-            _dynamicActionsContainer = root.Q<VisualElement>("dynamic-actions-container");
-            if (_dynamicActionsContainer == null)
-            {
-                _dynamicActionsContainer = new VisualElement { name = "dynamic-actions-container" };
-                _dynamicActionsContainer.style.marginTop = 6;
-                _provincePanel.Add(_dynamicActionsContainer);
-            }
-
-            // Static buy-button is replaced by faction-aware buttons in _dynamicActionsContainer
-            _buyButton.style.display = DisplayStyle.None;
-
-            _filterTypeButton.clicked += _interaction.CycleMoveUnitType;
+            _factionShiftButton.clicked += _interaction.ToggleShiftDialog;
+            _shiftCloseButton.clicked += _interaction.CloseShiftDialog;
+            _unitCloseButton.clicked += _interaction.ClearUnitSelection;
             _moveButton.clicked += _interaction.BeginMove;
             _moveFewerButton.clicked += _interaction.DecreaseUnitsToMove;
             _moveMoreButton.clicked += _interaction.IncreaseUnitsToMove;
@@ -151,6 +149,8 @@ namespace Presentation.Hud
 
             _banner.style.display = DisplayStyle.None;
             _victoryOverlay.style.display = DisplayStyle.None;
+            _shiftOverlay.style.display = DisplayStyle.None;
+            _unitPanel.style.display = DisplayStyle.None;
         }
 
         private void Update()
@@ -182,8 +182,35 @@ namespace Presentation.Hud
             _turnLabel.text = HudText.Turn(_session.TurnNumber);
             _endTurnButton.SetEnabled(_session.IsSetupComplete && !_session.IsGameOver);
 
+            RefreshShiftButton();
             RefreshProvincePanel();
+            RefreshUnitPanel();
+            RefreshShiftDialog();
             RefreshStatus();
+        }
+
+        private void RefreshShiftButton()
+        {
+            bool visible = _session.IsSetupComplete;
+            _factionShiftButton.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!visible) return;
+
+            bool anyShiftAvailable = HasAnyShiftOption();
+            _factionShiftButton.SetEnabled(!_session.IsGameOver && anyShiftAvailable);
+            _factionShiftButton.EnableInClassList("action-button--primary", !_session.IsGameOver && anyShiftAvailable);
+        }
+
+        private bool HasAnyShiftOption()
+        {
+            if (_session.CanAscend() || _session.CanCapitulate()) return true;
+
+            FactionType[] targets = { FactionType.Militants, FactionType.Zealots, FactionType.Guilds };
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (_session.CanVoluntaryShift(targets[i])) return true;
+            }
+
+            return false;
         }
 
         private void RefreshProvincePanel()
@@ -201,205 +228,178 @@ namespace Presentation.Hud
             if (!hasSelection) return;
 
             var province = _session.Provinces[selected];
-            _provinceName.text = province.Name;
-            _provinceOwner.text = HudText.Owner(_session.GetPlayer(province.OwnerId));
             _provinceName.text = HudText.ProvinceTitle(province);
+            _provinceOwner.text = HudText.Owner(_session.GetPlayer(province.OwnerId));
 
-            string summary = HudText.Units(HudText.VisibleUnitCount(province, viewerId),
-                _session.CountMovableUnits(selected));
-            string breakdown = HudText.GarrisonBreakdown(province, _session.GetPlayer, viewerId);
             string markers = HudText.ProvinceMarkers(province, _session.GetPlayer, viewerId);
-
-            _provinceUnits.text = breakdown.Length > 0 ? $"{summary}\n{breakdown}" : summary;
             _provinceFort.text = markers.Length > 0
                 ? $"{HudText.Fort(province.HasFort)} | {markers}"
                 : HudText.Fort(province.HasFort);
 
-            int totalMovable = _session.CountMovableUnits(selected);
-            int filteredMovable = _interaction.MovableUnitCount;
-            int unitsToMove = _interaction.UnitsToMove;
-
-            _moveButton.SetEnabled(_session.ValidateMoveOrigin(selected) == ActionResult.Ok && filteredMovable > 0);
-            _moveButton.text = HudText.MoveButton(unitsToMove);
-            _splitRow.style.display = totalMovable > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            _filterTypeButton.text = HudText.UnitFilter(_interaction.MoveUnitTypeFilter);
-            _moveCountLabel.text = HudText.UnitsToMove(unitsToMove, filteredMovable);
-            _moveFewerButton.SetEnabled(unitsToMove > 1);
-            _moveMoreButton.SetEnabled(unitsToMove < filteredMovable);
-
-            RebuildDynamicActions(selected, province);
+            RebuildProvinceUnitList(province, viewerId);
+            RebuildProvinceActions(selected, province);
         }
 
-        private void RebuildDynamicActions(int selectedProvinceId, ProvinceState province)
+        private void RebuildProvinceUnitList(ProvinceState province, int viewerId)
         {
-            _dynamicActionsContainer.Clear();
+            _provinceUnitList.Clear();
+
+            bool hideUndercover = province.RebellionCell != null
+                                  && !province.RebellionCell.IsOpenRebellion
+                                  && province.RebellionCell.OwnerId != viewerId;
+            int hiddenOwnerId = hideUndercover ? province.RebellionCell.OwnerId : ProvinceState.NeutralOwner;
+
+            var ownerIds = new System.Collections.Generic.List<int>();
+            bool hasViewerUnits = false;
+            for (int i = 0; i < province.Units.Count; i++)
+            {
+                int ownerId = province.Units[i].OwnerPlayerId;
+                if (ownerId == hiddenOwnerId) continue;
+                if (ownerId == viewerId) hasViewerUnits = true;
+                if (!ownerIds.Contains(ownerId))
+                {
+                    if (ownerId == viewerId)
+                    {
+                        ownerIds.Insert(0, ownerId);
+                    }
+                    else
+                    {
+                        ownerIds.Add(ownerId);
+                    }
+                }
+            }
+
+            if (ownerIds.Count == 0)
+            {
+                _unitListLabel.text = "Stationed Units: None";
+                return;
+            }
+
+            _unitListLabel.text = hasViewerUnits ? "Stationed Units (click yours)" : "Stationed Units";
+
+            UnitType[] unitTypes = { UnitType.RegularMilitary, UnitType.Missionary, UnitType.Trader };
+            for (int p = 0; p < ownerIds.Count; p++)
+            {
+                int ownerId = ownerIds[p];
+                for (int t = 0; t < unitTypes.Length; t++)
+                {
+                    UnitType unitType = unitTypes[t];
+                    int total = 0;
+                    int movable = 0;
+                    for (int u = 0; u < province.Units.Count; u++)
+                    {
+                        var unit = province.Units[u];
+                        if (unit.OwnerPlayerId != ownerId || unit.Type != unitType) continue;
+                        total++;
+                        if (!unit.HasActed) movable++;
+                    }
+
+                    if (total == 0) continue;
+
+                    bool isOwn = ownerId == viewerId;
+                    bool isSelected = isOwn && _interaction.SelectedUnitType == unitType;
+
+                    VisualElement chip;
+                    if (isOwn)
+                    {
+                        var capturedType = unitType;
+                        var btn = new Button(() => _interaction.SelectUnit(capturedType)) { focusable = false };
+                        btn.AddToClassList("unit-chip");
+                        btn.AddToClassList("unit-chip--selectable");
+                        if (isSelected) btn.AddToClassList("unit-chip--selected");
+                        chip = btn;
+                    }
+                    else
+                    {
+                        chip = new VisualElement();
+                        chip.AddToClassList("unit-chip");
+                        chip.AddToClassList("unit-chip--enemy");
+                    }
+
+                    var dot = new VisualElement();
+                    dot.AddToClassList("unit-chip__dot");
+                    dot.style.backgroundColor = PlayerPalette.ForPlayerId(ownerId);
+
+                    var icon = new VisualElement();
+                    icon.AddToClassList("unit-chip__icon");
+                    icon.AddToClassList(UnitIconClass(unitType));
+
+                    var countLabel = new Label(total.ToString());
+                    countLabel.AddToClassList("unit-chip__count");
+
+                    var owner = _session.GetPlayer(ownerId);
+                    string ownerName = owner != null ? $"P{owner.PlayerId} {HudText.Faction(owner.Faction)}" : $"P{ownerId}";
+                    chip.tooltip = isOwn
+                        ? $"{ownerName} {HudText.UnitTypeName(unitType)}: {total} ({movable} ready) — Click to command"
+                        : $"{ownerName} {HudText.UnitTypeName(unitType)}: {total}";
+
+                    chip.Add(dot);
+                    chip.Add(icon);
+                    chip.Add(countLabel);
+                    _provinceUnitList.Add(chip);
+                }
+            }
+        }
+
+        private void RebuildProvinceActions(int selectedProvinceId, ProvinceState province)
+        {
+            _provinceActionsContainer.Clear();
 
             var player = _session.CurrentPlayer;
             var config = _session.Config;
             bool hasAp = !_session.IsGameOver && player.ActionPoints > 0;
             bool isOwnProvince = province.OwnerId == player.PlayerId;
-            bool hasOwnMilitary =
-                _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary).Count > 0;
 
-            // 1. Dedicated Battle Triggers (for each co-existing enemy force with military units)
-            if (hasOwnMilitary)
+            if (player.Faction != FactionType.Guilds
+                && province.HasTradingPost
+                && province.TradingPostOwnerId != player.PlayerId)
             {
-                var enemyIds = _session.GetCoexistingEnemyIds(selectedProvinceId);
-                for (int i = 0; i < enemyIds.Count; i++)
+                int guildId = province.TradingPostOwnerId;
+                var guildPlayer = _session.GetPlayer(guildId);
+                if (guildPlayer != null && !_session.IsEmbargoedBy(player.PlayerId, guildId))
                 {
-                    int enemyId = enemyIds[i];
-                    var enemy = _session.GetPlayer(enemyId);
-                    if (enemy == null) continue;
-
                     AddActionButton(
-                        HudText.AttackButton(enemy),
+                        _provinceActionsContainer,
+                        HudText.EmbargoButton(guildPlayer),
                         hasAp,
-                        () => _interaction.Attack(enemyId));
+                        () => _interaction.DeclareEmbargo(guildId));
                 }
             }
 
-            // 1b. Embargo & Caravan Raiding against co-existing Guild Traders
-            if (player.Faction != FactionType.Guilds)
-            {
-                for (int i = 0; i < province.Units.Count; i++)
-                {
-                    var u = province.Units[i];
-                    if (u.Type != UnitType.Trader || u.OwnerPlayerId == player.PlayerId) continue;
-
-                    int guildId = u.OwnerPlayerId;
-                    var guildPlayer = _session.GetPlayer(guildId);
-                    if (guildPlayer == null) continue;
-
-                    bool isEmbargoed = _session.IsEmbargoedBy(player.PlayerId, guildId);
-                    if (!isEmbargoed)
-                    {
-                        AddActionButton(
-                            HudText.EmbargoButton(guildPlayer),
-                            hasAp,
-                            () => _interaction.DeclareEmbargo(guildId));
-                    }
-
-                    if (hasOwnMilitary)
-                    {
-                        bool traderEscorted =
-                            _session.GetUnitsForPlayer(selectedProvinceId, guildId, UnitType.RegularMilitary).Count > 0;
-                        AddActionButton(
-                            HudText.RaidCaravanButton(guildPlayer),
-                            hasAp && isEmbargoed && !traderEscorted,
-                            () => _interaction.RaidCaravan(guildId));
-                    }
-
-                    break;
-                }
-            }
-
-            // 2. Faction-Specific & Counter-Action Buttons
             switch (player.Faction)
             {
                 case FactionType.Militants:
                     AddActionButton(
+                        _provinceActionsContainer,
                         HudText.BuildFortButton(config),
                         hasAp && isOwnProvince && !province.HasFort && player.Gold >= config.FortCost,
                         _interaction.BuildFort);
 
                     AddActionButton(
+                        _provinceActionsContainer,
                         HudText.BuyButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.UnitCost,
                         _interaction.BuyUnit);
-
-                    if (hasOwnMilitary && province.RebellionCell != null && province.RebellionCell.IsOpenRebellion)
-                    {
-                        AddActionButton(HudText.MartialLawButton(), hasAp, _interaction.MartialLaw);
-                    }
-
-                    bool hasEnemyMissionary = false;
-                    for (int i = 0; i < province.Units.Count; i++)
-                    {
-                        var u = province.Units[i];
-                        if (u.OwnerPlayerId != player.PlayerId && u.Type == UnitType.Missionary)
-                        {
-                            hasEnemyMissionary = true;
-                            break;
-                        }
-                    }
-
-                    if (hasOwnMilitary && (province.PresenceToken != null || hasEnemyMissionary))
-                    {
-                        AddActionButton(HudText.InquisitionButton(), hasAp, _interaction.Inquisition);
-                    }
-
-                    AddCleanseButtonIfApplicable(province, player.PlayerId, hasAp && hasOwnMilitary);
                     break;
 
                 case FactionType.Zealots:
-                    int missionaryCount =
-                        _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.Missionary).Count;
-                    bool hasMissionary = missionaryCount > 0;
-                    bool hasEnemyMilitary = _session.GetCoexistingEnemyIds(selectedProvinceId).Count > 0;
-                    int selectedMissionaries = _interaction.MissionariesToConvert;
-
                     AddActionButton(
+                        _provinceActionsContainer,
                         HudText.BuyMissionaryButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.MissionaryCost,
                         _interaction.BuyMissionary);
 
                     AddActionButton(
+                        _provinceActionsContainer,
                         HudText.BuildChurchButton(config),
                         hasAp && isOwnProvince && !province.HasChurch && player.Gold >= config.ChurchCost,
                         _interaction.BuildChurch);
-
-                    AddActionButton(
-                        HudText.ConsecrateButton(),
-                        hasAp && hasMissionary && province.PresenceToken == null,
-                        _interaction.Consecrate);
-
-                    if (missionaryCount > 1)
-                    {
-                        var row = new VisualElement();
-                        row.style.flexDirection = FlexDirection.Row;
-                        row.style.marginTop = 3;
-
-                        var convertBtn = new Button(() => _interaction.DivineConversion(selectedMissionaries))
-                        {
-                            text = HudText.DivineConversionButton(selectedMissionaries, missionaryCount),
-                            focusable = false
-                        };
-                        convertBtn.AddToClassList("action-button");
-                        convertBtn.AddToClassList("action-button--compact");
-                        convertBtn.style.flexGrow = 1;
-                        convertBtn.SetEnabled(hasAp && hasEnemyMilitary);
-
-                        var minusBtn = new Button(_interaction.DecreaseMissionariesToConvert)
-                            { text = "-", focusable = false };
-                        minusBtn.AddToClassList("step-button");
-                        minusBtn.style.marginLeft = 4;
-                        minusBtn.SetEnabled(hasAp && selectedMissionaries > 1);
-
-                        var plusBtn = new Button(_interaction.IncreaseMissionariesToConvert)
-                            { text = "+", focusable = false };
-                        plusBtn.AddToClassList("step-button");
-                        plusBtn.style.marginLeft = 2;
-                        plusBtn.SetEnabled(hasAp && selectedMissionaries < missionaryCount);
-
-                        row.Add(convertBtn);
-                        row.Add(minusBtn);
-                        row.Add(plusBtn);
-                        _dynamicActionsContainer.Add(row);
-                    }
-                    else
-                    {
-                        AddActionButton(
-                            HudText.DivineConversionButton(1, missionaryCount),
-                            hasAp && hasMissionary && hasEnemyMilitary,
-                            () => _interaction.DivineConversion(1));
-                    }
-
-                    AddCleanseButtonIfApplicable(province, player.PlayerId, hasAp && hasOwnMilitary);
                     break;
 
                 case FactionType.Guerrillas:
                     int cellCost = _session.GetRebellionCellCost(selectedProvinceId);
                     AddActionButton(
+                        _provinceActionsContainer,
                         HudText.PlaceCellButton(cellCost),
                         hasAp && province.RebellionCell == null && player.Gold >= cellCost,
                         _interaction.PlaceRebellionCell);
@@ -407,35 +407,29 @@ namespace Presentation.Hud
                     if (province.RebellionCell != null && province.RebellionCell.OwnerId == player.PlayerId)
                     {
                         AddActionButton(
+                            _provinceActionsContainer,
                             HudText.BuyButton(config),
                             hasAp && player.Gold >= config.UnitCost,
                             _interaction.BuyUnit);
 
                         if (!province.RebellionCell.IsOpenRebellion)
                         {
-                            AddActionButton(HudText.InciteRebellionButton(), hasAp, _interaction.InciteRebellion);
+                            AddActionButton(
+                                _provinceActionsContainer,
+                                HudText.InciteRebellionButton(),
+                                hasAp,
+                                _interaction.InciteRebellion);
                         }
                     }
 
                     break;
 
                 case FactionType.Guilds:
-                    var traders = _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.Trader);
-                    bool hasTrader = traders.Count > 0;
-                    bool hasAssignedCaravan = _session.HasAssignedCaravan(selectedProvinceId, player.PlayerId);
-                    bool hasReadyUnassignedTrader = false;
-                    for (int i = 0; i < traders.Count; i++)
-                    {
-                        if (!traders[i].HasActed && !hasAssignedCaravan) hasReadyUnassignedTrader = true;
-                    }
-
-                    bool hasReadyAssignedTrader = false;
-                    for (int i = 0; i < traders.Count; i++)
-                    {
-                        if (!traders[i].HasActed && hasAssignedCaravan) hasReadyAssignedTrader = true;
-                    }
+                    bool hasTrader =
+                        _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.Trader).Count > 0;
 
                     AddActionButton(
+                        _provinceActionsContainer,
                         HudText.BuyTraderButton(config),
                         hasAp && (isOwnProvince || province.TradingPostOwnerId == player.PlayerId)
                               && player.Gold >= config.TraderCost
@@ -445,48 +439,18 @@ namespace Presentation.Hud
 
                     int postCost = _session.GetTradingPostBuildCost(player.PlayerId);
                     AddActionButton(
+                        _provinceActionsContainer,
                         HudText.BuildTradingPostButton(postCost),
                         hasAp && !province.HasTradingPost && player.Gold >= postCost,
                         _interaction.BuildTradingPost);
 
-                    if (hasAssignedCaravan)
-                    {
-                        AddActionButton(
-                            HudText.AdvanceCaravanButton(),
-                            hasAp && hasReadyAssignedTrader,
-                            _interaction.AdvanceCaravan);
-                    }
-                    else if (_interaction.IsTargetingCaravan)
-                    {
-                        AddActionButton(
-                            HudText.ConfirmCaravanButton(_interaction.CaravanPath.Count),
-                            hasAp && _interaction.CaravanPath.Count >= 2,
-                            _interaction.ExecuteCaravan);
-                    }
-                    else
-                    {
-                        AddActionButton(
-                            HudText.CaravanNetworkButton(),
-                            hasAp && hasReadyUnassignedTrader && province.HasTradingPost,
-                            _interaction.BeginCaravan);
-                    }
-
                     if (isOwnProvince)
                     {
                         AddActionButton(
+                            _provinceActionsContainer,
                             HudText.BuyGuildUnitButton(config),
                             hasAp && player.Gold >= config.GuildUnitCost,
                             _interaction.BuyUnit);
-                    }
-
-                    if (province.OwnerId != ProvinceState.NeutralOwner && province.OwnerId != player.PlayerId)
-                    {
-                        int buyoutCost = _session.GetHostileBuyoutCost(selectedProvinceId);
-                        bool embargoed = _session.IsEmbargoedBy(province.OwnerId, player.PlayerId);
-                        AddActionButton(
-                            HudText.HostileBuyoutButton(buyoutCost),
-                            hasAp && hasTrader && !province.HasFort && !embargoed && player.Gold >= buyoutCost,
-                            _interaction.HostileBuyout);
                     }
 
                     if (hasTrader || province.TradingPostOwnerId == player.PlayerId)
@@ -500,6 +464,7 @@ namespace Presentation.Hud
 
                             bool sourceEmbargoed = _session.IsEmbargoedBy(sourceId, player.PlayerId);
                             AddActionButton(
+                                _provinceActionsContainer,
                                 HudText.LevyEscortButton(sourcePlayer, config),
                                 hasAp && !sourceEmbargoed && player.Gold >= config.DefaultLevyPrice,
                                 () => _interaction.LevyEscort(sourceId));
@@ -508,9 +473,260 @@ namespace Presentation.Hud
 
                     break;
             }
+        }
 
-            // 3. Ruleset Shifts & Ascension (from CrisisDirector eligibility)
+        private void RefreshUnitPanel()
+        {
+            if (!_session.IsSetupComplete || !_interaction.HasUnitSelection)
+            {
+                _unitPanel.style.display = DisplayStyle.None;
+                return;
+            }
+
+            int selected = _interaction.SelectedProvinceId;
+            var unitType = _interaction.SelectedUnitType.Value;
+            var province = _session.Provinces[selected];
+            var player = _session.CurrentPlayer;
+
+            var units = _session.GetUnitsForPlayer(selected, player.PlayerId, unitType);
+            if (units.Count == 0)
+            {
+                _unitPanel.style.display = DisplayStyle.None;
+                return;
+            }
+
+            _unitPanel.style.display = DisplayStyle.Flex;
+            _unitPanelIcon.RemoveFromClassList("icon--pawn");
+            _unitPanelIcon.RemoveFromClassList("icon--missionary");
+            _unitPanelIcon.RemoveFromClassList("icon--trader");
+            _unitPanelIcon.AddToClassList(UnitIconClass(unitType));
+            _unitPanelTitle.text = HudText.UnitPanelTitle(unitType);
+
+            int movable = _interaction.MovableUnitCount;
+            int unitsToMove = _interaction.UnitsToMove;
+            _unitPanelSummary.text = HudText.UnitPanelSummary(units.Count, movable);
+
+            _moveButton.SetEnabled(_session.ValidateMoveOrigin(selected) == ActionResult.Ok && movable > 0);
+            _moveButton.text = HudText.MoveButton(unitsToMove);
+            _splitRow.style.display = movable > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            _moveCountLabel.text = HudText.UnitsToMove(unitsToMove, movable);
+            _moveFewerButton.SetEnabled(unitsToMove > 1);
+            _moveMoreButton.SetEnabled(unitsToMove < movable);
+
+            RebuildUnitActions(selected, province, unitType, units.Count);
+        }
+
+        private void RebuildUnitActions(int selectedProvinceId, ProvinceState province, UnitType unitType, int unitCount)
+        {
+            _unitActionsContainer.Clear();
+
+            var player = _session.CurrentPlayer;
+            bool hasAp = !_session.IsGameOver && player.ActionPoints > 0;
+
+            switch (unitType)
+            {
+                case UnitType.RegularMilitary:
+                    var enemyIds = _session.GetCoexistingEnemyIds(selectedProvinceId);
+                    for (int i = 0; i < enemyIds.Count; i++)
+                    {
+                        int enemyId = enemyIds[i];
+                        var enemy = _session.GetPlayer(enemyId);
+                        if (enemy == null) continue;
+
+                        AddActionButton(
+                            _unitActionsContainer,
+                            HudText.AttackButton(enemy),
+                            hasAp,
+                            () => _interaction.Attack(enemyId));
+                    }
+
+                    if (player.Faction != FactionType.Guilds)
+                    {
+                        for (int i = 0; i < province.Units.Count; i++)
+                        {
+                            var u = province.Units[i];
+                            if (u.Type != UnitType.Trader || u.OwnerPlayerId == player.PlayerId) continue;
+
+                            int guildId = u.OwnerPlayerId;
+                            var guildPlayer = _session.GetPlayer(guildId);
+                            if (guildPlayer == null) continue;
+
+                            bool isEmbargoed = _session.IsEmbargoedBy(player.PlayerId, guildId);
+                            bool traderEscorted =
+                                _session.GetUnitsForPlayer(selectedProvinceId, guildId, UnitType.RegularMilitary).Count > 0;
+                            AddActionButton(
+                                _unitActionsContainer,
+                                HudText.RaidCaravanButton(guildPlayer),
+                                hasAp && isEmbargoed && !traderEscorted,
+                                () => _interaction.RaidCaravan(guildId));
+                            break;
+                        }
+                    }
+
+                    if (player.Faction == FactionType.Militants)
+                    {
+                        if (province.RebellionCell != null && province.RebellionCell.IsOpenRebellion)
+                        {
+                            AddActionButton(_unitActionsContainer, HudText.MartialLawButton(), hasAp, _interaction.MartialLaw);
+                        }
+
+                        bool hasEnemyMissionary = false;
+                        for (int i = 0; i < province.Units.Count; i++)
+                        {
+                            var u = province.Units[i];
+                            if (u.OwnerPlayerId != player.PlayerId && u.Type == UnitType.Missionary)
+                            {
+                                hasEnemyMissionary = true;
+                                break;
+                            }
+                        }
+
+                        if (province.PresenceToken != null || hasEnemyMissionary)
+                        {
+                            AddActionButton(_unitActionsContainer, HudText.InquisitionButton(), hasAp, _interaction.Inquisition);
+                        }
+                    }
+
+                    if (player.Faction == FactionType.Militants || player.Faction == FactionType.Zealots)
+                    {
+                        AddCleanseButtonIfApplicable(province, player.PlayerId, hasAp);
+                    }
+
+                    break;
+
+                case UnitType.Missionary:
+                    if (player.Faction == FactionType.Zealots)
+                    {
+                        bool hasEnemyMilitary = _session.GetCoexistingEnemyIds(selectedProvinceId).Count > 0;
+                        int selectedMissionaries = _interaction.MissionariesToConvert;
+
+                        AddActionButton(
+                            _unitActionsContainer,
+                            HudText.ConsecrateButton(),
+                            hasAp && province.PresenceToken == null,
+                            _interaction.Consecrate);
+
+                        if (unitCount > 1)
+                        {
+                            var row = new VisualElement();
+                            row.style.flexDirection = FlexDirection.Row;
+                            row.style.marginTop = 3;
+
+                            var convertBtn = new Button(() => _interaction.DivineConversion(selectedMissionaries))
+                            {
+                                text = HudText.DivineConversionButton(selectedMissionaries, unitCount),
+                                focusable = false
+                            };
+                            convertBtn.AddToClassList("action-button");
+                            convertBtn.AddToClassList("action-button--compact");
+                            convertBtn.style.flexGrow = 1;
+                            convertBtn.SetEnabled(hasAp && hasEnemyMilitary);
+
+                            var minusBtn = new Button(_interaction.DecreaseMissionariesToConvert)
+                                { text = "-", focusable = false };
+                            minusBtn.AddToClassList("step-button");
+                            minusBtn.style.marginLeft = 4;
+                            minusBtn.SetEnabled(hasAp && selectedMissionaries > 1);
+
+                            var plusBtn = new Button(_interaction.IncreaseMissionariesToConvert)
+                                { text = "+", focusable = false };
+                            plusBtn.AddToClassList("step-button");
+                            plusBtn.style.marginLeft = 2;
+                            plusBtn.SetEnabled(hasAp && selectedMissionaries < unitCount);
+
+                            row.Add(convertBtn);
+                            row.Add(minusBtn);
+                            row.Add(plusBtn);
+                            _unitActionsContainer.Add(row);
+                        }
+                        else
+                        {
+                            AddActionButton(
+                                _unitActionsContainer,
+                                HudText.DivineConversionButton(1, unitCount),
+                                hasAp && hasEnemyMilitary,
+                                () => _interaction.DivineConversion(1));
+                        }
+                    }
+
+                    break;
+
+                case UnitType.Trader:
+                    if (player.Faction == FactionType.Guilds)
+                    {
+                        var traders = _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.Trader);
+                        bool hasAssignedCaravan = _session.HasAssignedCaravan(selectedProvinceId, player.PlayerId);
+                        bool hasReadyUnassignedTrader = false;
+                        bool hasReadyAssignedTrader = false;
+                        for (int i = 0; i < traders.Count; i++)
+                        {
+                            if (traders[i].HasActed) continue;
+                            if (hasAssignedCaravan) hasReadyAssignedTrader = true;
+                            else hasReadyUnassignedTrader = true;
+                        }
+
+                        if (hasAssignedCaravan)
+                        {
+                            AddActionButton(
+                                _unitActionsContainer,
+                                HudText.AdvanceCaravanButton(),
+                                hasAp && hasReadyAssignedTrader,
+                                _interaction.AdvanceCaravan);
+                        }
+                        else if (_interaction.IsTargetingCaravan)
+                        {
+                            AddActionButton(
+                                _unitActionsContainer,
+                                HudText.ConfirmCaravanButton(_interaction.CaravanPath.Count),
+                                hasAp && _interaction.CaravanPath.Count >= 2,
+                                _interaction.ExecuteCaravan);
+                        }
+                        else
+                        {
+                            AddActionButton(
+                                _unitActionsContainer,
+                                HudText.CaravanNetworkButton(),
+                                hasAp && hasReadyUnassignedTrader && province.HasTradingPost,
+                                _interaction.BeginCaravan);
+                        }
+
+                        if (province.OwnerId != ProvinceState.NeutralOwner && province.OwnerId != player.PlayerId)
+                        {
+                            int buyoutCost = _session.GetHostileBuyoutCost(selectedProvinceId);
+                            bool embargoed = _session.IsEmbargoedBy(province.OwnerId, player.PlayerId);
+                            AddActionButton(
+                                _unitActionsContainer,
+                                HudText.HostileBuyoutButton(buyoutCost),
+                                hasAp && !province.HasFort && !embargoed && player.Gold >= buyoutCost,
+                                _interaction.HostileBuyout);
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        private void RefreshShiftDialog()
+        {
+            if (!_session.IsSetupComplete || !_interaction.IsShiftDialogOpen)
+            {
+                _shiftOverlay.style.display = DisplayStyle.None;
+                return;
+            }
+
+            _shiftOverlay.style.display = DisplayStyle.Flex;
+            _shiftSubtitle.text = HudText.ShiftDialogSubtitle(_session.CurrentPlayer);
+            _shiftActionsContainer.Clear();
+
+            bool hasAp = !_session.IsGameOver && _session.CurrentPlayer.ActionPoints > 0;
             AddShiftButtonsIfEligible(hasAp);
+
+            if (_shiftActionsContainer.childCount == 0)
+            {
+                var emptyLabel = new Label("No faction shifts are currently available.");
+                emptyLabel.AddToClassList("card-text");
+                _shiftActionsContainer.Add(emptyLabel);
+            }
         }
 
         private void AddCleanseButtonIfApplicable(ProvinceState province, int playerId, bool canExecute)
@@ -519,7 +735,7 @@ namespace Presentation.Hud
             bool hasEnemyToken = province.PresenceToken != null && province.PresenceToken.OwnerId != playerId;
             if (canExecute && (hasEnemyChurch || hasEnemyToken))
             {
-                AddActionButton(HudText.CleanseButton(), true, _interaction.CleanseProvince);
+                AddActionButton(_unitActionsContainer, HudText.CleanseButton(), true, _interaction.CleanseProvince);
             }
         }
 
@@ -538,6 +754,7 @@ namespace Presentation.Hud
                 {
                     var target = targets[i];
                     AddActionButton(
+                        _shiftActionsContainer,
                         HudText.ShiftButton(target, isAscension: true),
                         hasAp,
                         () => _interaction.Ascend(target));
@@ -552,6 +769,7 @@ namespace Presentation.Hud
                 if (_session.CanVoluntaryShift(target))
                 {
                     AddActionButton(
+                        _shiftActionsContainer,
                         HudText.ShiftButton(target, isAscension: false),
                         hasAp,
                         () => _interaction.VoluntaryShift(target));
@@ -561,20 +779,28 @@ namespace Presentation.Hud
             if (_session.CanCapitulate())
             {
                 AddActionButton(
+                    _shiftActionsContainer,
                     HudText.CapitulateButton(),
                     !_session.IsGameOver,
                     _interaction.Capitulate);
             }
         }
 
-        private void AddActionButton(string label, bool enabled, Action onClick)
+        private static void AddActionButton(VisualElement container, string label, bool enabled, Action onClick)
         {
             var button = new Button(onClick) { text = label, focusable = false };
             button.AddToClassList("action-button");
             button.AddToClassList("action-button--compact");
             button.SetEnabled(enabled);
-            _dynamicActionsContainer.Add(button);
+            container.Add(button);
         }
+
+        private static string UnitIconClass(UnitType type) => type switch
+        {
+            UnitType.Missionary => "icon--missionary",
+            UnitType.Trader => "icon--trader",
+            _ => "icon--pawn"
+        };
 
         private void RefreshStatus()
         {
@@ -594,7 +820,8 @@ namespace Presentation.Hud
             _statusLabel.text = HudText.Hint(
                 _interaction.SelectedProvinceId != HudInteraction.NoSelection,
                 _interaction.IsTargetingMove,
-                _interaction.IsSelectingGuildCapital);
+                _interaction.IsSelectingGuildCapital,
+                _session.PendingGuildTransitionPostsRemaining);
         }
 
         private void ShowRulesetShift(CrisisShiftResult shift)

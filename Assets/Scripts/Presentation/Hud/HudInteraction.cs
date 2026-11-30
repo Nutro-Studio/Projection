@@ -30,7 +30,9 @@ namespace Presentation.Hud
 
         public int SelectedProvinceId { get; private set; } = NoSelection;
         public TargetingMode Targeting { get; private set; } = TargetingMode.None;
-        public UnitType? MoveUnitTypeFilter { get; private set; }
+        public UnitType? SelectedUnitType { get; private set; }
+        public bool HasUnitSelection => SelectedProvinceId != NoSelection && SelectedUnitType.HasValue;
+        public bool IsShiftDialogOpen { get; private set; }
         public ActionResult LastResult { get; private set; } = ActionResult.Ok;
 
         public bool IsTargetingMove => Targeting == TargetingMode.Move;
@@ -49,6 +51,85 @@ namespace Presentation.Hud
         public HudInteraction(GameSession session)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
+        }
+
+        public void ClickUnitOnMap(int provinceId, int ownerPlayerId, UnitType unitType)
+        {
+            if (!_session.IsSetupComplete || Targeting != TargetingMode.None)
+            {
+                ClickProvince(provinceId);
+                return;
+            }
+
+            LastResult = ActionResult.Ok;
+            if (ownerPlayerId != _session.CurrentPlayer.PlayerId)
+            {
+                Select(provinceId);
+                Changed?.Invoke();
+                return;
+            }
+
+            if (SelectedProvinceId == provinceId && SelectedUnitType == unitType)
+            {
+                SelectedUnitType = null;
+                Targeting = TargetingMode.None;
+                _caravanPath.Clear();
+            }
+            else
+            {
+                Select(provinceId);
+                SelectedUnitType = unitType;
+            }
+
+            Changed?.Invoke();
+        }
+
+        public void SelectUnit(UnitType unitType)
+        {
+            if (SelectedProvinceId == NoSelection) return;
+
+            var units = _session.GetUnitsForPlayer(SelectedProvinceId, _session.CurrentPlayer.PlayerId, unitType);
+            if (units.Count == 0) return;
+
+            LastResult = ActionResult.Ok;
+            if (Targeting == TargetingMode.Move || Targeting == TargetingMode.Caravan)
+            {
+                Targeting = TargetingMode.None;
+                _caravanPath.Clear();
+            }
+
+            SelectedUnitType = SelectedUnitType == unitType ? null : unitType;
+            _unitsToMove = int.MaxValue;
+            _missionariesToConvert = 1;
+            Changed?.Invoke();
+        }
+
+        public void ClearUnitSelection()
+        {
+            if (!SelectedUnitType.HasValue) return;
+
+            SelectedUnitType = null;
+            if (Targeting == TargetingMode.Move || Targeting == TargetingMode.Caravan)
+            {
+                Targeting = TargetingMode.None;
+                _caravanPath.Clear();
+            }
+
+            Changed?.Invoke();
+        }
+
+        public void ToggleShiftDialog()
+        {
+            IsShiftDialogOpen = !IsShiftDialogOpen;
+            Changed?.Invoke();
+        }
+
+        public void CloseShiftDialog()
+        {
+            if (!IsShiftDialogOpen) return;
+
+            IsShiftDialogOpen = false;
+            Changed?.Invoke();
         }
 
         public void ClickProvince(int provinceId)
@@ -78,24 +159,24 @@ namespace Presentation.Hud
                 return;
             }
 
-            int origin = SelectedProvinceId;
-            Targeting = TargetingMode.None;
-
-            if (provinceId == origin)
-            {
-                Changed?.Invoke();
-                return;
-            }
-
             if (Targeting == TargetingMode.SelectGuildPostCapital)
             {
                 LastResult = _session.PlaceTransitionTradingPost(provinceId);
                 if (LastResult == ActionResult.Ok)
                 {
-                    Targeting = TargetingMode.None;
                     Select(provinceId);
+                    SyncPendingTargeting();
                 }
 
+                Changed?.Invoke();
+                return;
+            }
+
+            int origin = SelectedProvinceId;
+            Targeting = TargetingMode.None;
+
+            if (provinceId == origin || origin == NoSelection)
+            {
                 Changed?.Invoke();
                 return;
             }
@@ -250,6 +331,7 @@ namespace Presentation.Hud
             LastResult = ActionResult.Ok;
             Targeting = TargetingMode.None;
             _caravanPath.Clear();
+            IsShiftDialogOpen = false;
             Select(NoSelection);
             Changed?.Invoke();
         }
@@ -260,19 +342,6 @@ namespace Presentation.Hud
 
             Targeting = TargetingMode.None;
             _caravanPath.Clear();
-            Changed?.Invoke();
-        }
-
-        public void CycleMoveUnitType()
-        {
-            MoveUnitTypeFilter = MoveUnitTypeFilter switch
-            {
-                null => UnitType.RegularMilitary,
-                UnitType.RegularMilitary => UnitType.Missionary,
-                UnitType.Missionary => UnitType.Trader,
-                _ => null
-            };
-            _unitsToMove = int.MaxValue;
             Changed?.Invoke();
         }
 
@@ -411,6 +480,7 @@ namespace Presentation.Hud
         public void VoluntaryShift(FactionType targetFaction)
         {
             Targeting = TargetingMode.None;
+            IsShiftDialogOpen = false;
             LastResult = _session.VoluntaryShift(targetFaction);
             Changed?.Invoke();
         }
@@ -418,6 +488,7 @@ namespace Presentation.Hud
         public void Ascend(FactionType targetLandedFaction)
         {
             Targeting = TargetingMode.None;
+            IsShiftDialogOpen = false;
             LastResult = _session.Ascend(targetLandedFaction);
             Changed?.Invoke();
         }
@@ -426,6 +497,7 @@ namespace Presentation.Hud
         {
             LastResult = _session.EndTurn();
             Targeting = TargetingMode.None;
+            IsShiftDialogOpen = false;
             _caravanPath.Clear();
             Select(NoSelection);
             Changed?.Invoke();
@@ -447,8 +519,7 @@ namespace Presentation.Hud
 
             if (Targeting == TargetingMode.SelectGuildPostCapital)
             {
-                var p = _session.Provinces[provinceId];
-                return p.OwnerId != _session.CurrentPlayer.PlayerId && !p.HasTradingPost;
+                return !_session.Provinces[provinceId].HasTradingPost;
             }
 
             return false;
@@ -457,7 +528,7 @@ namespace Presentation.Hud
         private void Select(int provinceId)
         {
             SelectedProvinceId = provinceId;
-            MoveUnitTypeFilter = null;
+            SelectedUnitType = null;
             _unitsToMove = int.MaxValue;
             _missionariesToConvert = 1;
         }
@@ -472,7 +543,7 @@ namespace Presentation.Hud
             {
                 var unit = units[i];
                 if (unit.OwnerPlayerId != currentPlayerId || unit.HasActed) continue;
-                if (MoveUnitTypeFilter.HasValue && unit.Type != MoveUnitTypeFilter.Value) continue;
+                if (SelectedUnitType.HasValue && unit.Type != SelectedUnitType.Value) continue;
                 ids.Add(unit.Id);
             }
 

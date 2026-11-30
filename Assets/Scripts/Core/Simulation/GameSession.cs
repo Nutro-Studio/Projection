@@ -285,7 +285,12 @@ namespace Core.Simulation
             !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.AdvanceCaravan(provinceId);
 
         public bool IsAwaitingGuildCapitalSelection =>
-            IsSetupComplete && !IsGameOver && _state.PendingGuildCapitalPlayerId == CurrentPlayer.PlayerId;
+            IsSetupComplete && !IsGameOver
+                            && _state.PendingGuildCapitalPlayerId == CurrentPlayer.PlayerId
+                            && _state.PendingGuildTransitionPostsRemaining > 0;
+
+        public int PendingGuildTransitionPostsRemaining =>
+            IsAwaitingGuildCapitalSelection ? _state.PendingGuildTransitionPostsRemaining : 0;
 
         public ActionResult PlaceTransitionTradingPost(int provinceId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.PlaceTransitionTradingPost(provinceId);

@@ -29,6 +29,7 @@ namespace Presentation.Map
 
         // Distance between unit chips, in province-local units.
         private const float ChipSpacing = 0.24f;
+        private const float ChipHitRadiusLocal = 0.13f;
 
         /// <summary>
         /// One owner + unit type group: a ring in the owner's colour, a white type icon and the unit count.
@@ -77,6 +78,7 @@ namespace Presentation.Map
         private int[] _groupOwners;
         private UnitType[] _groupTypes;
         private int[] _groupCounts;
+        private int _activeGroupCount;
 
         private SpriteRenderer _renderer;
         private Vector3 _baseScale;
@@ -237,6 +239,7 @@ namespace Presentation.Map
 
         private void ShowUnitChips(int groups)
         {
+            _activeGroupCount = groups;
             if (_unitChips == null) return;
 
             float firstX = -(groups - 1) * ChipSpacing * 0.5f;
@@ -253,6 +256,39 @@ namespace Presentation.Map
                 chip.Icon.sprite = IconFor(_groupTypes[i]);
                 chip.Count.text = _groupCounts[i].ToString();
             }
+        }
+
+        public bool TryGetUnitChipAt(Vector2 worldPosition, out int ownerPlayerId, out UnitType unitType)
+        {
+            ownerPlayerId = ProvinceState.NeutralOwner;
+            unitType = UnitType.RegularMilitary;
+
+            if (_unitChips == null || _activeGroupCount <= 0) return false;
+
+            float maxDist = ChipHitRadiusLocal * Mathf.Abs(transform.lossyScale.x);
+            float bestDistSq = maxDist * maxDist;
+            int bestIndex = -1;
+
+            int count = Mathf.Min(_activeGroupCount, _unitChips.Length);
+            for (int i = 0; i < count; i++)
+            {
+                var root = _unitChips[i].Root;
+                if (root == null || !root.gameObject.activeInHierarchy) continue;
+
+                Vector2 delta = worldPosition - (Vector2)root.position;
+                float distSq = delta.sqrMagnitude;
+                if (distSq <= bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    bestIndex = i;
+                }
+            }
+
+            if (bestIndex < 0) return false;
+
+            ownerPlayerId = _groupOwners[bestIndex];
+            unitType = _groupTypes[bestIndex];
+            return true;
         }
 
         private Sprite IconFor(UnitType type) => type switch

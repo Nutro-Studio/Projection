@@ -94,6 +94,18 @@ namespace Tests.Editor
             Assert.AreEqual(FactionType.Guilds, session.GetPlayer(1).Faction);
             Assert.AreEqual(24, session.GetPlayer(1).VictoryPoints);
             Assert.AreEqual(0, session.CountPlayerUnitsOfType(1, UnitType.Missionary));
+            Assert.IsTrue(session.IsAwaitingGuildCapitalSelection);
+            Assert.AreEqual(2, session.PendingGuildTransitionPostsRemaining);
+
+            Assert.AreEqual(ActionResult.Ok, session.PlaceTransitionTradingPost(0));
+            Assert.IsTrue(session.IsAwaitingGuildCapitalSelection);
+            Assert.AreEqual(1, session.PendingGuildTransitionPostsRemaining);
+
+            Assert.AreEqual(ActionResult.Ok, session.PlaceTransitionTradingPost(1));
+            Assert.IsFalse(session.IsAwaitingGuildCapitalSelection);
+            Assert.AreEqual(0, session.PendingGuildTransitionPostsRemaining);
+            Assert.AreEqual(2, session.CountOwnedTradingPosts(1));
+            Assert.AreEqual(2, session.CountPlayerUnitsOfType(1, UnitType.Trader));
             int churches = 0;
             for (int i = 0; i < session.Provinces.Count; i++)
             {

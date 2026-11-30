@@ -25,7 +25,8 @@ namespace Core.Combat
         int CurrentHp,
         int MaxHp,
         bool HasActed = false,
-        int RemainingLevyTurns = -1
+        int RemainingLevyTurns = -1,
+        int OriginalOwnerPlayerId = -1
     );
 
     public record CombatContext(

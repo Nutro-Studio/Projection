@@ -1,3 +1,4 @@
+using Core.Combat;
 using Presentation.Hud;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -72,6 +73,13 @@ namespace Presentation.Map
             var hit = Physics2D.OverlapPoint(worldPosition);
             if (hit != null && hit.TryGetComponent(out ProvinceView province))
             {
+                if (_interaction.Targeting == TargetingMode.None
+                    && province.TryGetUnitChipAt(worldPosition, out int ownerId, out UnitType unitType))
+                {
+                    _interaction.ClickUnitOnMap(province.ProvinceId, ownerId, unitType);
+                    return;
+                }
+
                 _interaction.ClickProvince(province.ProvinceId);
                 return;
             }
