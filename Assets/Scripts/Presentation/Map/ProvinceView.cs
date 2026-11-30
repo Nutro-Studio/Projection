@@ -20,9 +20,11 @@ namespace Presentation.Map
         // The banner sits on the owner's own hexagon, so it needs a darker shade to stay visible.
         private const float BannerDarken = 0.45f;
 
-        private static readonly Color IdleOutlineColor = new(0.12f, 0.15f, 0.18f, 0.65f);
         private static readonly Color SelectedOutlineColor = new(1f, 0.92f, 0.45f, 1f);
         private static readonly Color TargetOutlineColor = new(0.45f, 0.95f, 1f, 1f);
+
+        private static Sprite _circleFillSprite;
+        private static Sprite _circleRingSprite;
 
         private static readonly Color PresenceTint = new(0.55f, 0.88f, 1f, 1f);
         private static readonly Color OpenRebellionTint = new(1f, 0.45f, 0.2f, 1f);
@@ -92,10 +94,114 @@ namespace Presentation.Map
             _renderer = GetComponent<SpriteRenderer>();
             _baseScale = transform.localScale;
 
+            EnsureCircleSprites();
+            ApplyCircularShape();
+
             int chips = _unitChips?.Length ?? 0;
             _groupOwners = new int[chips];
             _groupTypes = new UnitType[chips];
             _groupCounts = new int[chips];
+        }
+
+        private void ApplyCircularShape()
+        {
+            if (_renderer != null)
+            {
+                _renderer.sprite = _circleFillSprite;
+            }
+
+            var shadow = transform.Find("Shadow");
+            if (shadow != null && shadow.TryGetComponent<SpriteRenderer>(out var shadowRenderer))
+            {
+                shadowRenderer.sprite = _circleFillSprite;
+                shadowRenderer.sortingOrder = -1;
+            }
+
+            if (_outline != null)
+            {
+                _outline.sprite = _circleRingSprite;
+                _outline.transform.localScale = Vector3.one * 1.14f;
+                _outline.enabled = false;
+            }
+
+            if (_terrain != null)
+            {
+                if (!TryGetComponent<SpriteMask>(out var mask))
+                {
+                    mask = gameObject.AddComponent<SpriteMask>();
+                }
+
+                mask.sprite = _circleFillSprite;
+                _terrain.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+                _terrain.transform.localScale = Vector3.one * 1.05f;
+            }
+
+            if (TryGetComponent<PolygonCollider2D>(out var polyCollider))
+            {
+                const int segments = 24;
+                const float radius = 0.48f;
+                var pts = new Vector2[segments];
+                for (int i = 0; i < segments; i++)
+                {
+                    float angle = (i / (float)segments) * Mathf.PI * 2f;
+                    pts[i] = new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
+                }
+
+                polyCollider.points = pts;
+            }
+        }
+
+        private static void EnsureCircleSprites()
+        {
+            if (_circleFillSprite != null && _circleRingSprite != null) return;
+
+            const int size = 128;
+            const float ppu = 134f; // ~0.955 local units diameter, slightly smaller than hexagon incircle
+            var pivot = new Vector2(0.5f, 0.5f);
+
+            var fillTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var ringTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var fillPixels = new Color32[size * size];
+            var ringPixels = new Color32[size * size];
+            float center = (size - 1) * 0.5f;
+            float outerRadius = size * 0.48f;
+            float innerRingRadius = size * 0.40f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - center;
+                    float dy = y - center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    float fillAlpha = Mathf.Clamp01(outerRadius - dist + 0.5f);
+                    float ringOuter = Mathf.Clamp01(outerRadius - dist + 0.5f);
+                    float ringInner = Mathf.Clamp01(dist - innerRingRadius + 0.5f);
+                    float ringAlpha = Mathf.Min(ringOuter, ringInner);
+
+                    int idx = y * size + x;
+                    fillPixels[idx] = new Color32(255, 255, 255, (byte)(fillAlpha * 255f));
+                    ringPixels[idx] = new Color32(255, 255, 255, (byte)(ringAlpha * 255f));
+                }
+            }
+
+            fillTex.SetPixels32(fillPixels);
+            fillTex.Apply(false, true);
+            ringTex.SetPixels32(ringPixels);
+            ringTex.Apply(false, true);
+
+            _circleFillSprite = Sprite.Create(fillTex, new Rect(0, 0, size, size), pivot, ppu);
+            _circleRingSprite = Sprite.Create(ringTex, new Rect(0, 0, size, size), pivot, ppu);
         }
 
         public void ConfigureFromSeed(ProvinceSeed seed)
@@ -200,12 +306,8 @@ namespace Presentation.Map
 
             if (_outline != null)
             {
-                _outline.enabled = true;
-                _outline.color = isSelected
-                    ? SelectedOutlineColor
-                    : isMoveTarget
-                        ? TargetOutlineColor
-                        : IdleOutlineColor;
+                _outline.enabled = isSelected || isMoveTarget;
+                _outline.color = isSelected ? SelectedOutlineColor : TargetOutlineColor;
             }
 
             ApplyColor();
