@@ -40,12 +40,13 @@ namespace Core.Setup
     public static class RandomMapGenerator
     {
         public const int ProvinceCount = 21;
+        public const float WorldScale = 2.5f;
         private const int MinDegree = 3;
         private const int MaxDegree = 4;
-        private const float MinNodeDistance = 6.2f;
-        private const float IdealSpacing = 8.4f;
-        private const float MaxEdgeLength = 13.0f;
-        private const float MinEdgeNodeClearance = 3.0f;
+        public const float MinNodeDistance = 6.2f * WorldScale;
+        public const float IdealSpacing = 8.4f * WorldScale;
+        public const float MaxEdgeLength = 13.0f * WorldScale;
+        public const float MinEdgeNodeClearance = 3.0f * WorldScale;
         private const int MaxAttempts = 512;
 
         public static GeneratedMap Generate21(Random rng = null)
@@ -103,8 +104,8 @@ namespace Core.Setup
         private static MapPoint[] GenerateSpacedPoints(int count, Random rng)
         {
             const float goldenAngle = 2.39996323f;
-            const float radiusX = 16.5f;
-            const float radiusY = 12.2f;
+            const float radiusX = 16.5f * WorldScale;
+            const float radiusY = 12.2f * WorldScale;
 
             float baseRotation = (float)(rng.NextDouble() * Math.PI * 2.0);
             var indices = new int[count];

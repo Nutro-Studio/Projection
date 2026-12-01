@@ -24,8 +24,8 @@ namespace Presentation.Map
         /// </summary>
         public static Vector2[] CreateForceDirectedPositions(
             IReadOnlyList<ProvinceSeed> seeds,
-            float targetEdgeLength = 5.4f,
-            float minNodeDistance = 4.6f,
+            float targetEdgeLength = 13.5f,
+            float minNodeDistance = 11.5f,
             int iterations = 350)
         {
             int n = seeds.Count;
@@ -36,8 +36,8 @@ namespace Presentation.Map
             for (int i = 0; i < n; i++)
             {
                 float t = n > 1 ? (float)i / (n - 1) : 0.5f;
-                float x = Mathf.Lerp(-16f, 16f, t);
-                float y = ((i % 3) - 1) * 4.2f + Mathf.Sin(i * 1.7f) * 1.5f;
+                float x = Mathf.Lerp(-40f, 40f, t);
+                float y = ((i % 3) - 1) * 10.5f + Mathf.Sin(i * 1.7f) * 3.75f;
                 pos[i] = new Vector2(x, y);
             }
 
@@ -95,7 +95,7 @@ namespace Presentation.Map
                 // Gentle horizontal bias to keep West-to-East orientation readable
                 for (int i = 0; i < n; i++)
                 {
-                    float targetX = Mathf.Lerp(-15f, 15f, n > 1 ? (float)i / (n - 1) : 0.5f);
+                    float targetX = Mathf.Lerp(-37.5f, 37.5f, n > 1 ? (float)i / (n - 1) : 0.5f);
                     disp[i].x += (targetX - pos[i].x) * 0.15f;
                     disp[i].y *= 0.92f; // Slightly flatten vertical aspect ratio for 16:9 screens
                 }

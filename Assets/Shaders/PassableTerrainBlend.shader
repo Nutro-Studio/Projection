@@ -115,8 +115,15 @@ Shader "Projection/PassableTerrainBlend"
                 float2 uv = IN.worldXY * _TextureScale;
                 float falloff = max(0.5, _BlendFalloff);
 
+                // Low-frequency domain warp so province terrain regions bend into sweeping curves instead of straight Voronoi edges
+                float2 macroWarp = float2(
+                    BorderFbm(IN.worldXY * 0.075 + float2(7.1, 13.7)),
+                    BorderFbm(IN.worldXY * 0.075 + float2(43.2, 19.4))
+                ) * 5.0;
+                float2 warpedXY = IN.worldXY + macroWarp;
+
                 // Multi-octave fBm perturbation so province blend borders form natural bays and peninsulas
-                float borderNoise = BorderFbm(IN.worldXY * 0.65) * _NoiseStrength;
+                float borderNoise = (BorderFbm(IN.worldXY * 0.22) * 1.4 + BorderFbm(IN.worldXY * 0.65)) * _NoiseStrength;
 
                 float weights[21];
                 float totalWeight = 0.0;
@@ -130,9 +137,9 @@ Shader "Projection/PassableTerrainBlend"
                         continue;
                     }
 
-                    float2 delta = IN.worldXY - _ProvincePositions[i].xy;
+                    float2 delta = warpedXY - _ProvincePositions[i].xy;
                     float dist = length(delta);
-                    float perProvinceWave = BorderFbm(IN.worldXY * 0.85 + float2(i * 3.1, i * 1.7)) * _NoiseStrength;
+                    float perProvinceWave = BorderFbm(warpedXY * 0.85 + float2(i * 3.1, i * 1.7)) * _NoiseStrength;
                     float shifted = max(0.0, dist - _CoreRadius + (borderNoise * 0.55 + perProvinceWave * 0.65));
                     float w = exp(-(shifted * shifted) / falloff);
                     weights[i] = w;

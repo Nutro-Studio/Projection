@@ -28,7 +28,7 @@ namespace Tests.Editor
                     {
                         float dx = map.Positions[i].X - map.Positions[j].X;
                         float dy = map.Positions[i].Y - map.Positions[j].Y;
-                        Assert.GreaterOrEqual(MathF.Sqrt(dx * dx + dy * dy), 6.19f,
+                        Assert.GreaterOrEqual(MathF.Sqrt(dx * dx + dy * dy), RandomMapGenerator.MinNodeDistance - 0.01f,
                             $"Seed {seed}: provinces {i} and {j} are too close.");
                     }
                 }
@@ -89,14 +89,14 @@ namespace Tests.Editor
                     var pa = map.Positions[edge.U];
                     var pb = map.Positions[edge.V];
                     float edgeLen = MathF.Sqrt((pa.X - pb.X) * (pa.X - pb.X) + (pa.Y - pb.Y) * (pa.Y - pb.Y));
-                    Assert.LessOrEqual(edgeLen, 13.01f,
+                    Assert.LessOrEqual(edgeLen, RandomMapGenerator.MaxEdgeLength + 0.01f,
                         $"Edge ({edge.U},{edge.V}) is too long ({edgeLen:F2}) on seed {seed}.");
 
                     for (int w = 0; w < map.Positions.Count; w++)
                     {
                         if (w == edge.U || w == edge.V) continue;
                         float clearance = PointToSegmentDistance(map.Positions[w], pa, pb);
-                        Assert.GreaterOrEqual(clearance, 2.99f,
+                        Assert.GreaterOrEqual(clearance, RandomMapGenerator.MinEdgeNodeClearance - 0.01f,
                             $"Edge ({edge.U},{edge.V}) passes too close ({clearance:F2}) to province {w} on seed {seed}.");
                     }
                 }

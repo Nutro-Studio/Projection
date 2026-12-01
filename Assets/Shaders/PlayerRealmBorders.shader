@@ -127,7 +127,14 @@ Shader "Projection/PlayerRealmBorders"
                     return half4(0, 0, 0, 0);
                 }
 
-                float borderNoise = BorderFbm(IN.worldXY * 0.65) * _NoiseStrength;
+                // Match PassableTerrainBlend domain warp so realm borders bend along the exact same sweeping curves
+                float2 macroWarp = float2(
+                    BorderFbm(IN.worldXY * 0.075 + float2(7.1, 13.7)),
+                    BorderFbm(IN.worldXY * 0.075 + float2(43.2, 19.4))
+                ) * 5.0;
+                float2 warpedXY = IN.worldXY + macroWarp;
+
+                float borderNoise = (BorderFbm(IN.worldXY * 0.22) * 1.4 + BorderFbm(IN.worldXY * 0.65)) * _NoiseStrength;
                 float d[21];
                 int bestIdx = 0;
                 float dBest = 1e9;
@@ -141,8 +148,8 @@ Shader "Projection/PlayerRealmBorders"
                         continue;
                     }
 
-                    float dist = length(IN.worldXY - _ProvincePositions[i].xy);
-                    float perProvinceWave = BorderFbm(IN.worldXY * 0.85 + float2(i * 3.1, i * 1.7)) * _NoiseStrength;
+                    float dist = length(warpedXY - _ProvincePositions[i].xy);
+                    float perProvinceWave = BorderFbm(warpedXY * 0.85 + float2(i * 3.1, i * 1.7)) * _NoiseStrength;
                     float metric = max(0.0, dist - _CoreRadius + (borderNoise * 0.55 + perProvinceWave * 0.65));
                     d[i] = metric;
 

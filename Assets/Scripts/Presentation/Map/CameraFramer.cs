@@ -10,11 +10,11 @@ namespace Presentation.Map
         private const float DragThresholdPixels = 6f;
 
         [SerializeField] private float _padding = 1.08f;
-        [SerializeField] private float _zoomSpeed = 1.5f;
-        [SerializeField] private float _keyZoomSpeed = 10f;
+        [SerializeField] private float _zoomSpeed = 3.5f;
+        [SerializeField] private float _keyZoomSpeed = 25f;
         [SerializeField] private float _panSpeed = 1.2f;
-        [SerializeField] private float _minOrthoSize = 4f;
-        [SerializeField] private float _maxOrthoSize = 22f;
+        [SerializeField] private float _minOrthoSize = 12f;
+        [SerializeField] private float _maxOrthoSize = 60f;
 
         [Tooltip("Share of the screen width on the left kept free for the province panel.")]
         [Range(0f, 0.5f)]
