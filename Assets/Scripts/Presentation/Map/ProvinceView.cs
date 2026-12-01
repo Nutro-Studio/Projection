@@ -238,20 +238,24 @@ namespace Presentation.Map
                 _startingTraders, _tradingPostOwnerId, _hasStartingPresence, _startingRebellionUnits);
 
         public void ShowState(ProvinceState province, Color ownerColor, bool hasOwner,
-            int viewerPlayerId = ProvinceState.NeutralOwner)
+            int viewerPlayerId = ProvinceState.NeutralOwner,
+            Func<int, FactionType> getOwnerFaction = null)
         {
             _ownerColor = ownerColor;
-
-            bool hasUndercoverCell = province.RebellionCell != null && !province.RebellionCell.IsOpenRebellion;
-            int cellOwnerId = province.RebellionCell?.OwnerId ?? ProvinceState.NeutralOwner;
-            bool hideUndercoverGuerrillas = hasUndercoverCell && cellOwnerId != viewerPlayerId;
+            FactionType? viewerFaction = getOwnerFaction != null && viewerPlayerId != ProvinceState.NeutralOwner
+                ? getOwnerFaction(viewerPlayerId)
+                : null;
 
             int visibleUnits = 0;
             int groups = 0;
             for (int i = 0; i < province.Units.Count; i++)
             {
                 var unit = province.Units[i];
-                if (hideUndercoverGuerrillas && unit.OwnerPlayerId == cellOwnerId) continue;
+                FactionType ownerFaction = getOwnerFaction != null ? getOwnerFaction(unit.OwnerPlayerId) : unit.OriginalFaction;
+                if (!ProvinceVisibility.IsUnitVisibleTo(province, unit, ownerFaction, viewerPlayerId, viewerFaction))
+                {
+                    continue;
+                }
                 visibleUnits++;
                 groups = AddToGroup(unit, groups);
             }
@@ -272,19 +276,31 @@ namespace Presentation.Map
 
             if (_rebellionBadge != null)
             {
-                bool showCell = province.RebellionCell != null
-                                && (province.RebellionCell.IsOpenRebellion ||
-                                    province.RebellionCell.OwnerId == viewerPlayerId);
+                bool showCell = false;
+                bool hasOpen = false;
+                for (int i = 0; i < province.RebellionCells.Count; i++)
+                {
+                    var cell = province.RebellionCells[i];
+                    if (cell.IsOpenRebellion)
+                    {
+                        showCell = true;
+                        hasOpen = true;
+                    }
+                    else if (cell.OwnerId == viewerPlayerId || viewerFaction == FactionType.Guerrillas)
+                    {
+                        showCell = true;
+                    }
+                }
+
                 _rebellionBadge.enabled = showCell;
                 if (showCell)
                 {
-                    bool isOpen = province.RebellionCell.IsOpenRebellion;
                     if (_openRebellionSprite != null && _undercoverCellSprite != null)
                     {
-                        _rebellionBadge.sprite = isOpen ? _openRebellionSprite : _undercoverCellSprite;
+                        _rebellionBadge.sprite = hasOpen ? _openRebellionSprite : _undercoverCellSprite;
                     }
 
-                    _rebellionBadge.color = isOpen ? OpenRebellionTint : Color.white;
+                    _rebellionBadge.color = hasOpen ? OpenRebellionTint : Color.white;
                 }
             }
 

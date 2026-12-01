@@ -10,6 +10,7 @@ namespace Presentation.Config
         public int startingGold = 10;
         public int unitCost = 3;
         public int guildUnitCost = 4;
+        public int zealotUnitCost = 4;
         public int missionaryCost = 3;
         public int traderCost = 2;
         public int churchCost = 4;
@@ -44,6 +45,7 @@ namespace Presentation.Config
             StartingGold = startingGold,
             UnitCost = unitCost,
             GuildUnitCost = guildUnitCost,
+            ZealotUnitCost = zealotUnitCost,
             MissionaryCost = missionaryCost,
             TraderCost = traderCost,
             ChurchCost = churchCost,

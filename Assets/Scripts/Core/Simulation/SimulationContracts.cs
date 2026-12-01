@@ -5,6 +5,7 @@
         MilitantCapital,
         ZealotCapital,
         GuerrillaCell,
+        GuildTradingPost,
         GuildTrader,
         Completed
     }
@@ -39,6 +40,10 @@
         TargetEmbargoed,
         NotEmbargoed,
         CaravanAlreadyAssigned,
-        TraderEscorted
+        TraderEscorted,
+        AdjacentTradingPost,
+        NeutralProvince,
+        NoReligiousPresence,
+        RebellionCellLimitReached
     }
 }

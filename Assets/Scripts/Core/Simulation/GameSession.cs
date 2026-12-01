@@ -12,6 +12,7 @@ namespace Core.Simulation
         public const int StartingGold = 10;
         public const int UnitCost = 3;
         public const int GuildUnitCost = 4;
+        public const int ZealotUnitCost = 4;
         public const int MissionaryCost = 3;
         public const int TraderCost = 2;
         public const int ChurchCost = 4;
@@ -95,11 +96,14 @@ namespace Core.Simulation
             _state = new GameSessionState(
                 players, provinces, crisisEnabled, config, edgeProvinceIds, initialSetupPhase);
             _setup = new SetupHandler(_state);
-            _movement = new MovementAndCombatHandler(_state, combatService, rulesets);
-            _factionActions = new FactionActionHandler(_state, contestDice);
-            _guildCommerce = new GuildCommerceHandler(_state, _movement);
+            _movement = new MovementAndCombatHandler(_state, combatService, rulesets, OnPossibleCrisisTrigger);
+            _factionActions = new FactionActionHandler(_state, contestDice, OnPossibleCrisisTrigger);
+            _guildCommerce = new GuildCommerceHandler(_state, _movement, OnPossibleCrisisTrigger);
             _turnAndCrisis = new TurnAndCrisisHandler(_state, crisisDirector, rulesets, _guildCommerce);
         }
+
+        private void OnPossibleCrisisTrigger(int forcingPlayerId) =>
+            _turnAndCrisis.CheckAndApplyForcedCrisis(forcingPlayerId);
 
         // Pre-Game Setup
         public bool IsValidSetupTarget(int provinceId) => _setup.IsValidSetupTarget(provinceId);
@@ -161,10 +165,24 @@ namespace Core.Simulation
             return ids;
         }
 
+        public bool HasAdjacentTradingPost(int provinceId, int playerId) =>
+            ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, provinceId, playerId);
+
+        public bool IsUnitVisibleTo(int provinceId, UnitInstance unit, int viewerPlayerId)
+        {
+            var owner = GetPlayer(unit.OwnerPlayerId);
+            var ownerFaction = owner?.Faction ?? unit.OriginalFaction;
+            var viewerFaction = GetPlayer(viewerPlayerId)?.Faction;
+            return ProvinceVisibility.IsUnitVisibleTo(
+                _state.Provinces[provinceId], unit, ownerFaction, viewerPlayerId, viewerFaction);
+        }
+
         public List<int> GetCoexistingEnemyIds(int provinceId)
         {
-            var units = _state.Provinces[provinceId].Units;
+            var province = _state.Provinces[provinceId];
+            var units = province.Units;
             int currentPlayerId = CurrentPlayer.PlayerId;
+            var currentFaction = CurrentPlayer.Faction;
             var enemyIds = new List<int>();
             for (int i = 0; i < units.Count; i++)
             {
@@ -173,11 +191,95 @@ namespace Core.Simulation
                     && unit.Type == UnitType.RegularMilitary
                     && !enemyIds.Contains(unit.OwnerPlayerId))
                 {
+                    var owner = _state.GetPlayer(unit.OwnerPlayerId);
+                    if (owner != null && ProvinceVisibility.IsGuerrillaHiddenInProvince(
+                            province, unit.OwnerPlayerId, owner.Faction, currentPlayerId, currentFaction))
+                    {
+                        continue;
+                    }
+
                     enemyIds.Add(unit.OwnerPlayerId);
                 }
             }
 
             return enemyIds;
+        }
+
+        public List<int> GetCoexistingMissionaryEnemyIds(int provinceId)
+        {
+            var units = _state.Provinces[provinceId].Units;
+            int currentPlayerId = CurrentPlayer.PlayerId;
+            var enemyIds = new List<int>();
+            for (int i = 0; i < units.Count; i++)
+            {
+                var unit = units[i];
+                if (unit.OwnerPlayerId != currentPlayerId
+                    && unit.Type == UnitType.Missionary
+                    && !enemyIds.Contains(unit.OwnerPlayerId))
+                {
+                    enemyIds.Add(unit.OwnerPlayerId);
+                }
+            }
+
+            return enemyIds;
+        }
+
+        public List<int> GetInquisitionTargetIds(int provinceId)
+        {
+            var province = _state.Provinces[provinceId];
+            int currentPlayerId = CurrentPlayer.PlayerId;
+            var targets = new List<int>(province.ChurchOwnerIds.Count);
+            for (int i = 0; i < province.ChurchOwnerIds.Count; i++)
+            {
+                int ownerId = province.ChurchOwnerIds[i];
+                if (ownerId != currentPlayerId && !targets.Contains(ownerId))
+                {
+                    targets.Add(ownerId);
+                }
+            }
+
+            return targets;
+        }
+
+        public List<int> GetCleanseTargetIds(int provinceId)
+        {
+            var province = _state.Provinces[provinceId];
+            int currentPlayerId = CurrentPlayer.PlayerId;
+            var targets = new List<int>();
+            for (int i = 0; i < province.PresenceTokens.Count; i++)
+            {
+                int ownerId = province.PresenceTokens[i].OwnerId;
+                if (ownerId != currentPlayerId && !province.HasChurchOwnedBy(ownerId) && !targets.Contains(ownerId))
+                {
+                    targets.Add(ownerId);
+                }
+            }
+
+            return targets;
+        }
+
+        public bool CanPlaceRebellionCell(int provinceId, int playerId)
+        {
+            if (provinceId < 0 || provinceId >= _state.Provinces.Length) return false;
+            var province = _state.Provinces[provinceId];
+            if (province.OwnerId == ProvinceState.NeutralOwner) return false;
+            if (province.GetRebellionCell(playerId) != null) return false;
+
+            int cellCount = CountRebelProvinces(playerId);
+            if (cellCount >= _state.Config.AscensionProvinceThreshold) return false;
+            if (cellCount == 0) return true;
+
+            for (int i = 0; i < province.Neighbours.Count; i++)
+            {
+                int neighbourId = province.Neighbours[i];
+                if (neighbourId >= 0 && neighbourId < _state.Provinces.Length
+                    && _state.Provinces[neighbourId].GetRebellionCell(playerId) != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // Movement & Combat
@@ -189,6 +291,9 @@ namespace Core.Simulation
 
         public ActionResult InitiateBattle(int provinceId, int defenderPlayerId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _movement.InitiateBattle(provinceId, defenderPlayerId);
+
+        public ActionResult AttackMissionaries(int provinceId, int defenderPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _movement.AttackMissionaries(provinceId, defenderPlayerId);
 
         // Faction Actions
         public ActionResult BuyUnit(int provinceId) =>
@@ -218,11 +323,11 @@ namespace Core.Simulation
         public ActionResult MartialLaw(int provinceId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.MartialLaw(provinceId);
 
-        public ActionResult Inquisition(int provinceId) =>
-            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.Inquisition(provinceId);
+        public ActionResult Inquisition(int provinceId, int? targetPlayerId = null) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.Inquisition(provinceId, targetPlayerId);
 
-        public ActionResult CleanseProvince(int provinceId) =>
-            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.CleanseProvince(provinceId);
+        public ActionResult CleanseProvince(int provinceId, int? targetPlayerId = null) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _factionActions.CleanseProvince(provinceId, targetPlayerId);
 
         // Guild Commerce & Counters
         public ActionResult BuyTrader(int provinceId) =>
@@ -259,7 +364,10 @@ namespace Core.Simulation
 
         public bool CanAscend() =>
             IsSetupComplete && !IsGameOver && CurrentPlayer.ActionPoints > 0 &&
-            _crisisDirector.CanTriggerAscension(CurrentPlayer, CountRebelProvinces(CurrentPlayer.PlayerId));
+            _crisisDirector.CanTriggerAscension(
+                CurrentPlayer,
+                CountRebelProvinces(CurrentPlayer.PlayerId),
+                CountActiveRebellionProvinces(CurrentPlayer.PlayerId));
 
         public ActionResult EndTurn() =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.EndTurn();

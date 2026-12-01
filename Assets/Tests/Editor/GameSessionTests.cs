@@ -399,11 +399,11 @@ namespace Tests.Editor
         public void ZealotScoring_AwardsChurchConstruction_AndUpkeepPresenceTokens()
         {
             var session = CreateZealotSession();
+            session.BuyMissionary(AttackerHome);
+            session.Consecrate(AttackerHome);
             Assert.AreEqual(ActionResult.Ok, session.BuildChurch(AttackerHome));
             Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
 
-            session.BuyMissionary(AttackerHome);
-            session.Consecrate(AttackerHome);
             session.EndTurn();
 
             // 2 VP (Church) + 1 VP (1 Religious Presence token at upkeep) = 3 VP
@@ -418,7 +418,7 @@ namespace Tests.Editor
             session.EndTurn();
             session.PlaceRebellionCell(DefenderHome);
             session.InciteRebellion(DefenderHome);
-            session.PlaceRebellionCell(NeutralLand); // Undercover cell must not award upkeep VP
+            session.PlaceRebellionCell(AttackerHome); // Undercover cell must not award upkeep VP
             session.EndTurn();
 
             // Guerrillas earned +1 VP at the end of their turn for 1 active rebellion province
@@ -710,14 +710,17 @@ namespace Tests.Editor
                 defenderChurchOwner: defenderChurchOwner);
 
         [Test]
-        public void Zealots_CannotRecruitMilitaryUnits()
+        public void Zealots_CanRecruitMilitaryUnits_InOwnTerritoryAtHigherCost()
         {
             var session = CreateZealotSession();
 
-            Assert.AreEqual(ActionResult.WrongFaction, session.BuyUnit(AttackerHome));
+            Assert.AreEqual(ActionResult.NotYourProvince, session.BuyUnit(NeutralLand));
+            Assert.AreEqual(ActionResult.NotYourProvince, session.BuyUnit(DefenderHome));
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(AttackerHome));
 
-            Assert.AreEqual(GameSession.StartingGold, session.CurrentPlayer.Gold);
-            Assert.AreEqual(1, session.Provinces[AttackerHome].Units.Count);
+            Assert.AreEqual(GameSession.StartingGold - GameSession.ZealotUnitCost, session.CurrentPlayer.Gold);
+            Assert.AreEqual(2, session.Provinces[AttackerHome].Units.Count);
+            Assert.AreEqual(UnitType.RegularMilitary, session.Provinces[AttackerHome].Units[1].Type);
         }
 
         [Test]
@@ -760,16 +763,29 @@ namespace Tests.Editor
         }
 
         [Test]
-        public void BuildChurch_CostsFourGold_OncePerProvince()
+        public void BuildChurch_RequiresReligiousPresence_CostsFourGold_OncePerProvince()
         {
             var session = CreateZealotSession();
+
+            Assert.AreEqual(ActionResult.NoReligiousPresence, session.BuildChurch(AttackerHome));
+            session.BuyMissionary(AttackerHome);
+            session.Consecrate(AttackerHome);
 
             Assert.AreEqual(ActionResult.Ok, session.BuildChurch(AttackerHome));
             Assert.AreEqual(ActionResult.AlreadyBuilt, session.BuildChurch(AttackerHome));
 
             Assert.AreEqual(Attacker, session.Provinces[AttackerHome].ChurchOwnerId);
-            Assert.AreEqual(GameSession.StartingGold - 4, session.CurrentPlayer.Gold);
+            Assert.AreEqual(GameSession.StartingGold - 3 - 4, session.CurrentPlayer.Gold);
             Assert.AreEqual(ActionResult.WrongFaction, CreateSession().BuildChurch(AttackerHome));
+
+            // Can also build a church in a neutral/foreign province if Zealot has Religious Presence there.
+            var session2 = CreateZealotSession();
+            session2.BuyMissionary(AttackerHome);
+            var missionaryId = session2.GetUnitsForPlayer(AttackerHome, Attacker, UnitType.Missionary)[0].Id;
+            session2.MoveArmy(new MoveUnitsCommand(AttackerHome, NeutralLand, new[] { missionaryId }));
+            session2.Consecrate(NeutralLand);
+            Assert.AreEqual(ActionResult.Ok, session2.BuildChurch(NeutralLand));
+            Assert.AreEqual(Attacker, session2.Provinces[NeutralLand].ChurchOwnerId);
         }
 
         [Test]
@@ -985,14 +1001,15 @@ namespace Tests.Editor
         {
             var session = CreateSession(attackerFaction: FactionType.Guerrillas, defenderChurchOwner: Defender);
 
-            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(NeutralLand));
+            Assert.AreEqual(ActionResult.NeutralProvince, session.PlaceRebellionCell(NeutralLand));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(AttackerHome));
             Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(DefenderHome));
             Assert.AreEqual(ActionResult.AlreadyBuilt, session.PlaceRebellionCell(DefenderHome));
 
             Assert.AreEqual(GameSession.StartingGold - 2 - 4, session.CurrentPlayer.Gold);
             Assert.AreEqual(Attacker, session.Provinces[DefenderHome].RebellionCell.OwnerId);
             Assert.IsFalse(session.Provinces[DefenderHome].RebellionCell.IsOpenRebellion);
-            Assert.AreEqual(ActionResult.WrongFaction, CreateSession().PlaceRebellionCell(NeutralLand));
+            Assert.AreEqual(ActionResult.WrongFaction, CreateSession().PlaceRebellionCell(DefenderHome));
         }
 
         [Test]
@@ -1036,27 +1053,50 @@ namespace Tests.Editor
         }
 
         [Test]
-        public void Inquisition_PurgesReligiousPresenceToken()
+        public void Inquisition_RemovesEnemyChurch_AndTargetsSpecificPlayerWhenMultiplePresent()
         {
-            var session = CreateSession(defenderUnits: 0, defenderPresence: true);
-            MoveAllMovable(session, AttackerHome, DefenderHome);
+            const int zealot2 = 3;
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Militants, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Zealots, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(zealot2, FactionType.Zealots, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Target", true, new[] { 1 }, Attacker,
+                    new List<UnitInstance> { new(1, Attacker, FactionType.Militants, UnitType.RegularMilitary, 1, 1) },
+                    churchOwnerIds: new[] { Defender, zealot2 },
+                    presenceTokens: new[] { new ReligiousPresenceToken(Defender), new ReligiousPresenceToken(zealot2) },
+                    rebellionCells: System.Array.Empty<RebellionCell>(),
+                    tradingPostOwnerIds: System.Array.Empty<int>()),
+                new ProvinceState(1, "Other", false, new[] { 0 }, Defender, new List<UnitInstance>())
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
 
-            Assert.AreEqual(ActionResult.Ok, session.Inquisition(DefenderHome));
+            // Must specify which player to target when multiple churches are present.
+            Assert.AreEqual(ActionResult.InvalidBattleTarget, session.Inquisition(0));
+            Assert.AreEqual(ActionResult.Ok, session.Inquisition(0, Defender));
+            Assert.IsFalse(session.Provinces[0].HasChurchOwnedBy(Defender));
+            Assert.IsFalse(session.Provinces[0].HasPresenceOwnedBy(Defender));
+            Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
+            Assert.IsTrue(session.Provinces[0].HasChurchOwnedBy(zealot2));
+            Assert.IsTrue(session.Provinces[0].HasPresenceOwnedBy(zealot2));
 
-            Assert.IsNull(session.Provinces[DefenderHome].PresenceToken);
+            // CleanseProvince cannot target zealot2 while zealot2's church is still standing.
+            Assert.AreEqual(ActionResult.NothingToPurge, session.CleanseProvince(0));
         }
 
         [Test]
-        public void CleanseProvince_OccupyingLandedArmy_DismantlesChurchAndToken()
+        public void CleanseProvince_RemovesPresenceOnlyWhenNoChurch_AndAwardsNoVp()
         {
-            var session = CreateSession(defenderUnits: 0, defenderChurchOwner: Defender, defenderPresence: true);
+            var session = CreateSession(defenderUnits: 0, defenderChurchOwner: ProvinceState.NoChurch, defenderPresence: true);
             MoveAllMovable(session, AttackerHome, DefenderHome);
 
             Assert.AreEqual(ActionResult.Ok, session.CleanseProvince(DefenderHome));
-            Assert.AreEqual(ActionResult.NothingToPurge, session.CleanseProvince(DefenderHome));
-
-            Assert.IsFalse(session.Provinces[DefenderHome].HasChurch);
             Assert.IsNull(session.Provinces[DefenderHome].PresenceToken);
+            Assert.AreEqual(0, session.GetPlayer(Attacker).VictoryPoints);
+            Assert.AreEqual(ActionResult.NothingToPurge, session.CleanseProvince(DefenderHome));
         }
 
         [Test]
@@ -1084,22 +1124,28 @@ namespace Tests.Editor
 
             Assert.AreEqual(GameSession.StartingGold - 6 + 2 - 3, session.CurrentPlayer.Gold,
                 "6G spent recruiting, two provinces of revenue (+2G), three units of tithe (-3G).");
-            Assert.AreEqual(ActionResult.Ok, session.CleanseProvince(DefenderHome));
+            // Presence cannot be cleansed while church remains.
+            Assert.AreEqual(ActionResult.NothingToPurge, session.CleanseProvince(DefenderHome));
             Assert.IsTrue(session.Provinces[DefenderHome].HasChurch);
+            Assert.IsNotNull(session.Provinces[DefenderHome].PresenceToken);
+
+            // Inquisition removes both the church and the religious presence, and scores +1 VP.
+            Assert.AreEqual(ActionResult.Ok, session.Inquisition(DefenderHome));
+            Assert.IsFalse(session.Provinces[DefenderHome].HasChurch);
             Assert.IsNull(session.Provinces[DefenderHome].PresenceToken);
+            Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
         }
 
         [Test]
         public void GuerrillaActions_AreRejected_WhenActionPointsAreDepleted()
         {
             var session = CreateSession(attackerFaction: FactionType.Guerrillas);
-            session.PlaceRebellionCell(NeutralLand);
-            session.InciteRebellion(NeutralLand);
+            session.PlaceRebellionCell(AttackerHome);
+            session.InciteRebellion(AttackerHome);
             session.PlaceRebellionCell(DefenderHome);
             session.InciteRebellion(DefenderHome);
 
-            Assert.AreEqual(ActionResult.NoActionPoints, session.PlaceRebellionCell(AttackerHome));
-            Assert.IsNull(session.Provinces[AttackerHome].RebellionCell);
+            Assert.AreEqual(ActionResult.NoActionPoints, session.BuyUnit(DefenderHome));
         }
 
         [Test]
@@ -1188,6 +1234,382 @@ namespace Tests.Editor
             MoveAllMovable(session, AttackerHome, NeutralLand);
             Assert.AreEqual(ActionResult.NoTargetUnits, session.InitiateBattle(NeutralLand, Defender));
             Assert.AreEqual(ActionResult.InvalidBattleTarget, session.InitiateBattle(NeutralLand, Attacker));
+        }
+
+        [Test]
+        public void Guerrillas_GainControlOnlyAfterIncitingRebellion()
+        {
+            var session = CreateSession(attackerFaction: FactionType.Guerrillas, defenderUnits: 1);
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(AttackerHome));
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(AttackerHome));
+            MoveAllMovable(session, AttackerHome, DefenderHome);
+
+            // Guerrillas outnumber Defender 2 to 1 in DefenderHome, but have not incited rebellion yet.
+            Assert.AreEqual(Defender, session.Provinces[DefenderHome].OwnerId);
+
+            // Even after moving into NeutralLand, Guerrillas cannot gain control without open rebellion.
+            session.EndTurn();
+            session.EndTurn();
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(AttackerHome));
+            MoveAllMovable(session, AttackerHome, NeutralLand);
+            Assert.AreEqual(ProvinceState.NeutralOwner, session.Provinces[NeutralLand].OwnerId);
+
+            // Place cell and incite rebellion in DefenderHome -> Guerrillas gain control.
+            session.EndTurn();
+            session.EndTurn();
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(DefenderHome));
+            Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(DefenderHome));
+            Assert.AreEqual(Attacker, session.Provinces[DefenderHome].OwnerId);
+        }
+
+        [Test]
+        public void Guerrillas_CannotPlaceCellOrInciteInNeutralProvince_ButCanMoveFightAndRaidThere()
+        {
+            const int guildPlayer = 3;
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Guerrillas, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Militants, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(guildPlayer, FactionType.Guilds, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "North", false, new[] { 1 }, Defender,
+                    new List<UnitInstance> { new(1, Defender, FactionType.Militants, UnitType.RegularMilitary, 1, 1) },
+                    rebellionCell: new RebellionCell(Attacker, false)),
+                new ProvinceState(1, "Mid", false, new[] { 0, 2 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance>
+                    {
+                        new(2, Attacker, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
+                        new(3, Defender, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                        new(4, guildPlayer, FactionType.Guilds, UnitType.Trader, 1, 1)
+                    }),
+                new ProvinceState(2, "South", false, new[] { 1 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance>(),
+                    rebellionCell: new RebellionCell(Attacker, false))
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+
+            Assert.AreEqual(ActionResult.NeutralProvince, session.PlaceRebellionCell(1));
+            Assert.AreEqual(ActionResult.NeutralProvince, session.InciteRebellion(2));
+
+            // Can still raid and fight in neutral province 1.
+            Assert.AreEqual(ActionResult.Ok, session.DeclareEmbargo(guildPlayer));
+            Assert.AreEqual(ActionResult.Ok, session.RaidCaravan(1, guildPlayer));
+            Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(1, Defender));
+            Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(1, 2, new[] { 2 })));
+        }
+
+        [Test]
+        public void Guerrillas_CanAttackWithoutRebellionCell_ButCannotBeAttackedOrSeenBeforeInciting()
+        {
+            var session = CreateSession(attackerFaction: FactionType.Guerrillas, defenderUnits: 1);
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(AttackerHome));
+            MoveAllMovable(session, AttackerHome, DefenderHome);
+
+            // Guerrillas can see and attack Defender even with no rebellion cell.
+            CollectionAssert.Contains(session.GetCoexistingEnemyIds(DefenderHome), Defender);
+            _dice.AttackerRoll = (3, 3, 3);
+            _dice.DefenderRoll = (1, 1, 1);
+            Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
+
+            // End turn -> Defender's turn. Put a Defender unit in AttackerHome where Guerrillas also have a unit (no cell).
+            session.EndTurn();
+            session.BuyUnit(DefenderHome);
+            // Move Defender into NeutralLand and Guerrillas into NeutralLand on next turn to test coexisting visibility.
+            MoveAllMovable(session, DefenderHome, NeutralLand);
+            session.EndTurn();
+            MoveAllMovable(session, DefenderHome, NeutralLand);
+            session.EndTurn();
+
+            // Defender cannot see or attack Guerrillas in NeutralLand (no rebellion cell).
+            CollectionAssert.DoesNotContain(session.GetCoexistingEnemyIds(NeutralLand), Attacker);
+            var guerrillaUnit = session.GetUnitsForPlayer(NeutralLand, Attacker, UnitType.RegularMilitary)[0];
+            Assert.IsFalse(session.IsUnitVisibleTo(NeutralLand, guerrillaUnit, Defender));
+            Assert.AreEqual(ActionResult.NoTargetUnits, session.InitiateBattle(NeutralLand, Attacker));
+
+            // Now place an undercover cell in DefenderHome -> still hidden and unattackable.
+            session.EndTurn();
+            session.BuyUnit(AttackerHome);
+            session.PlaceRebellionCell(DefenderHome);
+            MoveAllMovable(session, AttackerHome, DefenderHome);
+            session.EndTurn();
+
+            session.BuyUnit(DefenderHome);
+            CollectionAssert.DoesNotContain(session.GetCoexistingEnemyIds(DefenderHome), Attacker);
+            var undercoverUnit = session.GetUnitsForPlayer(DefenderHome, Attacker, UnitType.RegularMilitary)[0];
+            Assert.IsFalse(session.IsUnitVisibleTo(DefenderHome, undercoverUnit, Defender));
+            Assert.AreEqual(ActionResult.NoTargetUnits, session.InitiateBattle(DefenderHome, Attacker));
+        }
+
+        [Test]
+        public void InciteRebellion_RemovesOtherPlayersUnitsBuildingsAndTokens_AndScoresOneVpPerBuildingOrToken()
+        {
+            const int zealotPlayer = 3;
+            const int guildPlayer = 4;
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Guerrillas, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Militants, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(zealotPlayer, FactionType.Zealots, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(guildPlayer, FactionType.Guilds, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Target", true, new[] { 1 }, Defender,
+                    new List<UnitInstance>
+                    {
+                        new(1, Attacker, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
+                        new(2, Defender, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                        new(3, zealotPlayer, FactionType.Zealots, UnitType.Missionary, 1, 1),
+                        new(4, guildPlayer, FactionType.Guilds, UnitType.Trader, 1, 1)
+                    },
+                    churchOwnerId: zealotPlayer,
+                    presenceToken: new ReligiousPresenceToken(zealotPlayer),
+                    rebellionCell: new RebellionCell(Attacker, false),
+                    tradingPostOwnerId: guildPlayer),
+                new ProvinceState(1, "Other", false, new[] { 0 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance>())
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+
+            Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(0));
+
+            var target = session.Provinces[0];
+            Assert.IsTrue(target.RebellionCell.IsOpenRebellion);
+            Assert.AreEqual(1, target.Units.Count);
+            Assert.AreEqual(Attacker, target.Units[0].OwnerPlayerId);
+            Assert.IsFalse(target.HasFort);
+            Assert.IsFalse(target.HasChurch);
+            Assert.IsFalse(target.HasTradingPost);
+            Assert.IsNull(target.PresenceToken);
+            Assert.AreEqual(Attacker, target.OwnerId);
+            Assert.AreEqual(4, session.GetPlayer(Attacker).VictoryPoints,
+                "1 VP each for Fort, Church, Trading Post, and Religious Presence Token (units score 0).");
+        }
+
+        [Test]
+        public void GuerrillaCells_GrantOneGoldPerCellAtEndOfTurn_UntilRemoved()
+        {
+            var session = CreateSession(attackerFaction: FactionType.Guerrillas, defenderFaction: FactionType.Militants);
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(AttackerHome));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(DefenderHome));
+            Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(DefenderHome));
+            int goldBeforeEndTurn = session.CurrentPlayer.Gold;
+
+            session.EndTurn();
+            Assert.AreEqual(goldBeforeEndTurn + 2, session.GetPlayer(Attacker).Gold);
+
+            // Defender crushes open rebellion in DefenderHome via MartialLaw.
+            Assert.AreEqual(ActionResult.Ok, session.MartialLaw(DefenderHome));
+            session.EndTurn();
+
+            // Next turn, only the remaining cell in AttackerHome grants +1G.
+            int goldBeforeSecondEndTurn = session.CurrentPlayer.Gold;
+            session.EndTurn();
+            Assert.AreEqual(goldBeforeSecondEndTurn + 1, session.GetPlayer(Attacker).Gold);
+        }
+
+        [Test]
+        public void Hegemony_NonMilitaryUnitsCannotCapture_AndMovingMilitaryOutPreservesControlUnlessEnemyMilitaryPresent()
+        {
+            var zealotSession = CreateZealotSession();
+            zealotSession.BuyMissionary(AttackerHome);
+            var missionaryId = zealotSession.GetUnitsForPlayer(AttackerHome, Attacker, UnitType.Missionary)[0].Id;
+            zealotSession.MoveArmy(new MoveUnitsCommand(AttackerHome, NeutralLand, new[] { missionaryId }));
+            Assert.AreEqual(ProvinceState.NeutralOwner, zealotSession.Provinces[NeutralLand].OwnerId);
+
+            // Moving military out of AttackerHome preserves Attacker control when no enemy military is present.
+            MoveAllMovable(zealotSession, AttackerHome, NeutralLand);
+            Assert.AreEqual(Attacker, zealotSession.Provinces[AttackerHome].OwnerId);
+            Assert.AreEqual(Attacker, zealotSession.Provinces[NeutralLand].OwnerId);
+
+            // Enemy moves military into now-empty AttackerHome -> enemy takes control.
+            zealotSession.EndTurn();
+            zealotSession.MoveArmy(new MoveUnitsCommand(DefenderHome, AttackerHome,
+                zealotSession.GetMovableUnitIds(DefenderHome)));
+            Assert.AreEqual(Defender, zealotSession.Provinces[AttackerHome].OwnerId);
+        }
+
+        [Test]
+        public void GuerrillaPlayers_CanSeeEachOther()
+        {
+            const int guerrilla2 = 3;
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Guerrillas, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(guerrilla2, FactionType.Guerrillas, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Militants, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "N", false, new[] { 1 }, Defender,
+                    new List<UnitInstance>
+                    {
+                        new(1, Attacker, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
+                        new(2, guerrilla2, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
+                        new(3, Defender, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
+                    },
+                    rebellionCell: new RebellionCell(guerrilla2, false)),
+                new ProvinceState(1, "Other", false, new[] { 0 }, Defender, new List<UnitInstance>())
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+
+            // Guerrilla 1 can see and attack Guerrilla 2 even with no open rebellion.
+            var g2Unit = session.GetUnitsForPlayer(0, guerrilla2, UnitType.RegularMilitary)[0];
+            Assert.IsTrue(session.IsUnitVisibleTo(0, g2Unit, Attacker));
+            CollectionAssert.Contains(session.GetCoexistingEnemyIds(0), guerrilla2);
+            Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(0, guerrilla2));
+
+            // Militant (player 2) still cannot see Guerrilla 1 or Guerrilla 2.
+            session.EndTurn();
+            session.EndTurn();
+            var g1Unit = session.GetUnitsForPlayer(0, Attacker, UnitType.RegularMilitary)[0];
+            Assert.IsFalse(session.IsUnitVisibleTo(0, g1Unit, Defender));
+            CollectionAssert.DoesNotContain(session.GetCoexistingEnemyIds(0), Attacker);
+        }
+
+        [Test]
+        public void Hegemony_BuildingsDoNotCountWithoutMilitary_AndFortBelongsToController()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Militants, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Zealots, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "P0", true, new[] { 1 }, Attacker,
+                    new List<UnitInstance>(),
+                    churchOwnerId: Defender),
+                new ProvinceState(1, "P1", false, new[] { 0 }, Defender,
+                    new List<UnitInstance> { new(1, Defender, FactionType.Zealots, UnitType.RegularMilitary, 1, 1) })
+            };
+
+            // Neither player has military in P0 -> buildings alone give 0 strength and do not flip ownership.
+            Assert.AreEqual(0, BoardHegemonyEvaluator.CalculateStrength(provinces[0], Attacker));
+            Assert.AreEqual(0, BoardHegemonyEvaluator.CalculateStrength(provinces[0], Defender));
+            var evaluated = BoardHegemonyEvaluator.Evaluate(provinces[0], players);
+            Assert.AreEqual(Attacker, evaluated.OwnerId);
+
+            // Once Defender moves 1 military unit into P0, Defender's Church adds +1 (total 2) and captures P0,
+            // and the Fort now belongs to Defender (the new controller).
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+            Assert.AreEqual(ActionResult.Ok, session.EndTurn());
+            Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(1, 0, new[] { 1 })));
+            Assert.AreEqual(Defender, session.Provinces[0].OwnerId);
+            Assert.AreEqual(2, session.GetProvinceStrength(0, Defender));
+        }
+
+        [Test]
+        public void PlaceRebellionCell_LimitedToFiveProvinces_AndMustBeAdjacentToExistingCell()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Guerrillas, 50, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Militants, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new ProvinceState[7];
+            for (int i = 0; i < 7; i++)
+            {
+                var neighbours = new List<int>();
+                if (i > 0) neighbours.Add(i - 1);
+                if (i < 6) neighbours.Add(i + 1);
+                provinces[i] = new ProvinceState(i, $"P{i}", false, neighbours, Defender, new List<UnitInstance>());
+            }
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false,
+                config: GameBalanceConfig.Default.WithSpeed(10, 50), dice: _dice);
+
+            // First cell can be placed anywhere non-neutral.
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(0));
+            // Non-adjacent province 2 is rejected.
+            Assert.AreEqual(ActionResult.NotAdjacent, session.PlaceRebellionCell(2));
+            // Adjacent chain 1, 2, 3, 4 succeeds (total 5 cells).
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(1));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(2));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(3));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(4));
+            // 6th cell is rejected even though province 5 is adjacent to 4.
+            Assert.AreEqual(ActionResult.RebellionCellLimitReached, session.PlaceRebellionCell(5));
+        }
+
+        [Test]
+        public void MultiplePlayersBuildingsAndCellsInSameProvince_AndInciteRebellionScoresPerEnemyGuerrillaUnit()
+        {
+            const int guerrilla2 = 3;
+            const int zealot2 = 4;
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Guerrillas, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Zealots, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(guerrilla2, FactionType.Guerrillas, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(zealot2, FactionType.Zealots, 20, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Shared", false, new[] { 1 }, Defender,
+                    new List<UnitInstance>
+                    {
+                        new(1, Attacker, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
+                        new(2, guerrilla2, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
+                        new(3, guerrilla2, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1)
+                    },
+                    churchOwnerIds: new[] { Defender, zealot2 },
+                    presenceTokens: new[] { new ReligiousPresenceToken(Defender), new ReligiousPresenceToken(zealot2) },
+                    rebellionCells: new[] { new RebellionCell(Attacker, false), new RebellionCell(guerrilla2, false) },
+                    tradingPostOwnerIds: System.Array.Empty<int>()),
+                new ProvinceState(1, "Other", false, new[] { 0 }, Defender, new List<UnitInstance>())
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+
+            Assert.AreEqual(2, session.Provinces[0].ChurchOwnerIds.Count);
+            Assert.AreEqual(2, session.Provinces[0].PresenceTokens.Count);
+            Assert.AreEqual(2, session.Provinces[0].RebellionCells.Count);
+
+            // Attacker incites rebellion -> removes 2 churches (+2), 2 presence tokens (+2),
+            // guerrilla2's cell, and 2 enemy guerrilla units (+2) = 6 VP.
+            Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(0));
+            Assert.AreEqual(6, session.GetPlayer(Attacker).VictoryPoints);
+            Assert.AreEqual(1, session.Provinces[0].RebellionCells.Count);
+            Assert.AreEqual(Attacker, session.Provinces[0].RebellionCells[0].OwnerId);
+            Assert.AreEqual(1, session.Provinces[0].Units.Count);
+        }
+
+        [Test]
+        public void AttackMissionaries_DealsNoDamageInReturn_EvenWithHigherDefenderRoll()
+        {
+            var session = CreateSession(attackerFaction: FactionType.Militants, defenderFaction: FactionType.Zealots,
+                defenderUnits: 0);
+            session.EndTurn();
+            session.BuyMissionary(DefenderHome);
+            session.BuyMissionary(DefenderHome);
+            session.EndTurn();
+
+            MoveAllMovable(session, AttackerHome, DefenderHome);
+            _dice.AttackerRoll = (0, 0, 1);
+            _dice.DefenderRoll = (3, 3, 3);
+
+            Assert.AreEqual(ActionResult.Ok, session.AttackMissionaries(DefenderHome, Defender));
+            Assert.AreEqual(1, session.GetUnitsForPlayer(DefenderHome, Attacker, UnitType.RegularMilitary).Count,
+                "Missionaries deal no damage in return regardless of dice roll.");
+            Assert.AreEqual(1, session.CountPlayerUnitsOfType(Defender, UnitType.Missionary));
+        }
+
+        [Test]
+        public void InciteRebellion_FlipsControlToGuerrillas_EvenWithoutUnitsInProvince()
+        {
+            var session = CreateSession(attackerFaction: FactionType.Guerrillas);
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(DefenderHome));
+            Assert.AreEqual(0, session.GetUnitsForPlayer(DefenderHome, Attacker).Count);
+
+            Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(DefenderHome));
+            Assert.AreEqual(Attacker, session.Provinces[DefenderHome].OwnerId);
+            Assert.AreEqual(0, session.GetUnitsForPlayer(DefenderHome, Attacker).Count);
         }
     }
 }

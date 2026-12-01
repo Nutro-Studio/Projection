@@ -38,7 +38,7 @@ namespace Core.Crisis
     {
         bool CanTriggerCrisis(PlayerProfile player, int controlledProvinces);
         bool CanCapitulate(PlayerProfile player);
-        bool CanTriggerAscension(PlayerProfile player, int rebelProvinces);
+        bool CanTriggerAscension(PlayerProfile player, int rebelProvinces, int activeRebellionProvinces);
         bool CanTriggerVoluntaryShift(PlayerProfile player, FactionType targetFaction, int controlledProvinces);
         bool CheckVictory(PlayerProfile player);
 

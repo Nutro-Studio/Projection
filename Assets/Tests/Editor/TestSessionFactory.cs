@@ -36,13 +36,14 @@ namespace Tests.Editor
             IReadOnlyList<PlayerProfile> players,
             IReadOnlyList<ProvinceState> provinces,
             bool crisisEnabled = false,
-            IDiceRoller dice = null)
+            IDiceRoller dice = null,
+            GameBalanceConfig config = null)
         {
             var roller = dice ?? new SystemRandomDiceRoller();
             var rulesets = CreateRulesets();
             var combat = new RootCombatService(roller);
-            var director = new CrisisDirector(rulesets);
-            return new GameSession(combat, director, rulesets, roller, players, provinces, crisisEnabled);
+            var director = new CrisisDirector(rulesets, config);
+            return new GameSession(combat, director, rulesets, roller, players, provinces, crisisEnabled, config);
         }
     }
 }

@@ -380,6 +380,15 @@ namespace Presentation.Hud
             Changed?.Invoke();
         }
 
+        public void AttackMissionaries(int defenderPlayerId)
+        {
+            if (SelectedProvinceId == NoSelection) return;
+
+            Targeting = TargetingMode.None;
+            LastResult = _session.AttackMissionaries(SelectedProvinceId, defenderPlayerId);
+            Changed?.Invoke();
+        }
+
         public void BuyUnit()
         {
             if (SelectedProvinceId == NoSelection) return;
@@ -461,19 +470,19 @@ namespace Presentation.Hud
             Changed?.Invoke();
         }
 
-        public void Inquisition()
+        public void Inquisition(int? targetPlayerId = null)
         {
             if (SelectedProvinceId == NoSelection) return;
 
-            LastResult = _session.Inquisition(SelectedProvinceId);
+            LastResult = _session.Inquisition(SelectedProvinceId, targetPlayerId);
             Changed?.Invoke();
         }
 
-        public void CleanseProvince()
+        public void CleanseProvince(int? targetPlayerId = null)
         {
             if (SelectedProvinceId == NoSelection) return;
 
-            LastResult = _session.CleanseProvince(SelectedProvinceId);
+            LastResult = _session.CleanseProvince(SelectedProvinceId, targetPlayerId);
             Changed?.Invoke();
         }
 
@@ -519,7 +528,8 @@ namespace Presentation.Hud
 
             if (Targeting == TargetingMode.SelectGuildPostCapital)
             {
-                return !_session.Provinces[provinceId].HasTradingPost;
+                var p = _session.Provinces[provinceId];
+                return p.OwnerId != _session.CurrentPlayer.PlayerId && !p.HasTradingPost;
             }
 
             return false;

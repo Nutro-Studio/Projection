@@ -330,13 +330,13 @@ namespace Tests.Editor
             var config = GameBalanceConfig.Default.WithSpeed(baseActionPoints: 5, victoryPointsThreshold: 35);
             var factions = new[]
             {
+                FactionType.Guerrillas,
+                FactionType.Zealots,
                 FactionType.Militants,
+                FactionType.Guilds,
                 FactionType.Militants,
                 FactionType.Zealots,
-                FactionType.Zealots,
-                FactionType.Guerrillas,
-                FactionType.Guerrillas,
-                FactionType.Guilds
+                FactionType.Guerrillas
             };
             var players = ContinentalMapBuilder.CreatePlayers(factions, config);
             var provinces = ContinentalMapBuilder.BuildProvinces(map.Seeds, players);
@@ -354,9 +354,13 @@ namespace Tests.Editor
                 edgeProvinceIds: map.EdgeProvinceIds,
                 initialSetupPhase: SetupPhase.MilitantCapital);
 
-            for (int step = 0; step < factions.Length; step++)
+            // Setup order: landed players in list order (P2 Zealot, P3 Militant, P5 Militant, P6 Zealot),
+            // then unlanded in list order (P1 Guerrilla, P4 Guilds x2 posts + 1 trader, P7 Guerrilla).
+            int[] expectedPlayerOrder = { 2, 3, 5, 6, 1, 4, 4, 4, 7 };
+            for (int step = 0; step < expectedPlayerOrder.Length; step++)
             {
                 Assert.IsFalse(session.IsSetupComplete);
+                Assert.AreEqual(expectedPlayerOrder[step], session.CurrentPlayer.PlayerId);
                 int target = FindValidSetupTarget(session);
                 Assert.GreaterOrEqual(target, 0, $"No valid setup target on step {step} ({session.SetupPhase}).");
                 Assert.AreEqual(ActionResult.Ok, session.SelectSetupProvince(target));

@@ -56,7 +56,12 @@ namespace Presentation.Map
         {
             var owner = _session.GetPlayer(province.OwnerId);
             var color = owner == null ? PlayerPalette.Neutral : PlayerPalette.ForPlayerId(owner.PlayerId);
-            _views[province.Id].ShowState(province, color, owner != null, _session.CurrentPlayer.PlayerId);
+            _views[province.Id].ShowState(
+                province,
+                color,
+                owner != null,
+                _session.CurrentPlayer.PlayerId,
+                id => _session.GetPlayer(id)?.Faction ?? Core.Combat.FactionType.Militants);
             _impassableRenderer?.UpdateProvinceOwners(_session.Provinces);
         }
 

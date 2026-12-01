@@ -18,7 +18,8 @@ namespace Tests.Editor
         private static GameSession CreateGuildSession(
             int startingGold = 15,
             bool targetFortified = false,
-            IDiceRoller dice = null)
+            IDiceRoller dice = null,
+            bool province0HasTradingPost = true)
         {
             var players = new[]
             {
@@ -27,12 +28,12 @@ namespace Tests.Editor
                 new PlayerProfile(ZealotPlayer, FactionType.Zealots, 10, 0, new List<UnitInstance>())
             };
 
-            // Linear chain: 0 (Neutral, Guild Trader + Trading Post) - 1 (Militant) - 2 (Zealot) - 3 (Neutral, Trading Post)
+            // Linear chain: 0 (Neutral, Guild Trader + optional Trading Post) - 1 (Militant) - 2 (Zealot) - 3 (Neutral, Trading Post)
             var provinces = new[]
             {
                 new ProvinceState(0, "Freeport", false, new[] { 1 }, ProvinceState.NeutralOwner,
                     new List<UnitInstance> { new(1, GuildPlayer, FactionType.Guilds, UnitType.Trader, 1, 1) },
-                    tradingPostOwnerId: GuildPlayer),
+                    tradingPostOwnerId: province0HasTradingPost ? GuildPlayer : ProvinceState.NoTradingPost),
                 new ProvinceState(1, "Ironmarch", targetFortified, new[] { 0, 2 }, MilitantPlayer,
                     new List<UnitInstance>
                         { new(2, MilitantPlayer, FactionType.Militants, UnitType.RegularMilitary, 1, 1) }),
@@ -63,18 +64,48 @@ namespace Tests.Editor
         [Test]
         public void BuildTradingPost_GrantsFreeTrader_AndEnforcesTraderCap()
         {
-            var session = CreateGuildSession(startingGold: 15);
+            var session = CreateGuildSession(startingGold: 15, province0HasTradingPost: false);
             session.MoveArmy(new MoveUnitsCommand(0, 1, new[] { 1 }));
             Assert.AreEqual(ActionResult.Ok, session.BuildTradingPost(1));
 
-            Assert.AreEqual(11, session.CurrentPlayer.Gold);
+            Assert.AreEqual(15, session.CurrentPlayer.Gold, "Second trading post is still free.");
             Assert.AreEqual(GuildPlayer, session.Provinces[1].TradingPostOwnerId);
             Assert.AreEqual(2, session.CountPlayerUnitsOfType(GuildPlayer, UnitType.Trader));
-            Assert.AreEqual(3, session.CountOwnedTradingPosts(GuildPlayer));
+            Assert.AreEqual(2, session.CountOwnedTradingPosts(GuildPlayer));
 
             Assert.AreEqual(ActionResult.Ok, session.BuyTrader(1));
-            Assert.AreEqual(9, session.CurrentPlayer.Gold);
+            Assert.AreEqual(13, session.CurrentPlayer.Gold);
             Assert.AreEqual(ActionResult.TraderCapReached, session.BuyTrader(1));
+        }
+
+        [Test]
+        public void BuildTradingPost_Rejected_WhenPlayerAlreadyHasAdjacentTradingPost()
+        {
+            var session = CreateGuildSession(startingGold: 15);
+            Assert.AreEqual(ActionResult.AdjacentTradingPost, session.BuildTradingPost(1));
+            Assert.IsFalse(session.Provinces[1].HasTradingPost);
+        }
+
+        [Test]
+        public void BuildTradingPost_Allowed_WhenOtherPlayerHasAdjacentTradingPost()
+        {
+            const int otherGuild = 4;
+            var players = new[]
+            {
+                new PlayerProfile(GuildPlayer, FactionType.Guilds, 15, 0, new List<UnitInstance>()),
+                new PlayerProfile(otherGuild, FactionType.Guilds, 15, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "OtherPost", false, new[] { 1 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance>(), tradingPostOwnerId: otherGuild),
+                new ProvinceState(1, "Target", false, new[] { 0 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance>())
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+
+            Assert.AreEqual(ActionResult.Ok, session.BuildTradingPost(1));
+            Assert.AreEqual(GuildPlayer, session.Provinces[1].TradingPostOwnerId);
         }
 
         [Test]
@@ -85,7 +116,7 @@ namespace Tests.Editor
             var result = session.RunCaravan(new[] { 0, 1, 2, 3 });
 
             Assert.AreEqual(ActionResult.Ok, result);
-            Assert.AreEqual(14, session.CurrentPlayer.Gold);
+            Assert.AreEqual(16, session.CurrentPlayer.Gold);
             Assert.AreEqual(11, session.GetPlayer(MilitantPlayer).Gold);
             Assert.AreEqual(11, session.GetPlayer(ZealotPlayer).Gold);
             Assert.AreEqual(0, session.Provinces[0].Units.Count);
@@ -101,9 +132,37 @@ namespace Tests.Editor
         }
 
         [Test]
+        public void RunCaravan_FinishingAtForeignGuildTradingPost_PaysThirdProfitAndGrantsVp()
+        {
+            const int otherGuildPlayer = 4;
+            var players = new[]
+            {
+                new PlayerProfile(GuildPlayer, FactionType.Guilds, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(otherGuildPlayer, FactionType.Guilds, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Start", false, new[] { 1 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance> { new(1, GuildPlayer, FactionType.Guilds, UnitType.Trader, 1, 1) },
+                    tradingPostOwnerId: GuildPlayer),
+                new ProvinceState(1, "Mid", false, new[] { 0, 2 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance>()),
+                new ProvinceState(2, "End", false, new[] { 1 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance>(), tradingPostOwnerId: otherGuildPlayer)
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+
+            // Base = 2*2 = 4, +1 own TP (0), +2 foreign TP (2) = 7 total; 7/3 = 2 gold share to P4; P4 gets +1 VP (route TP) +2 VP (finish at Guild TP) = 3 VP
+            Assert.AreEqual(ActionResult.Ok, session.RunCaravan(new[] { 0, 1, 2 }));
+            Assert.AreEqual(15, session.GetPlayer(GuildPlayer).Gold);
+            Assert.AreEqual(12, session.GetPlayer(otherGuildPlayer).Gold);
+            Assert.AreEqual(3, session.GetPlayer(otherGuildPlayer).VictoryPoints);
+        }
+
+        [Test]
         public void HostileBuyout_PurchasesUnfortifiedProvince_PlacesTradingPost_AndRetreatsGarrison()
         {
-            var session = CreateGuildSession(startingGold: 20, targetFortified: false);
+            var session = CreateGuildSession(startingGold: 20, targetFortified: false, province0HasTradingPost: false);
             session.MoveArmy(new MoveUnitsCommand(0, 1, new[] { 1 }));
 
             int expectedCost = session.GetHostileBuyoutCost(1);
@@ -116,6 +175,16 @@ namespace Tests.Editor
             Assert.AreEqual(12, session.CurrentPlayer.Gold);
             Assert.AreEqual(18, session.GetPlayer(MilitantPlayer).Gold);
             Assert.AreEqual(0, session.GetUnitsForPlayer(1, MilitantPlayer).Count);
+        }
+
+        [Test]
+        public void HostileBuyout_Rejected_WhenPlayerAlreadyHasAdjacentTradingPost()
+        {
+            var session = CreateGuildSession(startingGold: 20, targetFortified: false, province0HasTradingPost: true);
+            session.MoveArmy(new MoveUnitsCommand(0, 1, new[] { 1 }));
+
+            Assert.AreEqual(ActionResult.AdjacentTradingPost, session.HostileBuyout(1));
+            Assert.AreEqual(MilitantPlayer, session.Provinces[1].OwnerId);
         }
 
         [Test]

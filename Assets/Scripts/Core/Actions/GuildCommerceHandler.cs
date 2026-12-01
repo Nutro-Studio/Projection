@@ -10,11 +10,16 @@ namespace Core.Actions
     {
         private readonly GameSessionState _state;
         private readonly MovementAndCombatHandler _movement;
+        private readonly Action<int> _onPossibleCrisisTrigger;
 
-        public GuildCommerceHandler(GameSessionState state, MovementAndCombatHandler movement)
+        public GuildCommerceHandler(
+            GameSessionState state,
+            MovementAndCombatHandler movement,
+            Action<int> onPossibleCrisisTrigger = null)
         {
             _state = state;
             _movement = movement;
+            _onPossibleCrisisTrigger = onPossibleCrisisTrigger;
         }
 
         public ActionResult BuyTrader(int provinceId)
@@ -25,7 +30,7 @@ namespace Core.Actions
 
             var province = _state.Provinces[provinceId];
             bool canRecruitHere = province.OwnerId == _state.CurrentPlayer.PlayerId
-                                  || province.TradingPostOwnerId == _state.CurrentPlayer.PlayerId;
+                                  || province.HasTradingPostOwnedBy(_state.CurrentPlayer.PlayerId);
             if (!canRecruitHere) return ActionResult.NotYourProvince;
 
             if (CountPlayerUnitsOfType(_state.CurrentPlayer.PlayerId, UnitType.Trader) >=
@@ -59,7 +64,11 @@ namespace Core.Actions
             var province = _state.Provinces[provinceId];
             var player = _state.CurrentPlayer;
 
-            if (province.HasTradingPost) return ActionResult.AlreadyBuilt;
+            if (province.HasTradingPostOwnedBy(player.PlayerId)) return ActionResult.AlreadyBuilt;
+            if (ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, provinceId, player.PlayerId))
+            {
+                return ActionResult.AdjacentTradingPost;
+            }
 
             int cost = GetTradingPostBuildCost(player.PlayerId);
             if (player.Gold < cost) return ActionResult.NotEnoughGold;
@@ -71,7 +80,7 @@ namespace Core.Actions
                     _state.NextUnitId++, player.PlayerId, FactionType.Guilds, UnitType.Trader, 1, 1));
             }
 
-            _state.SetProvince(province.WithTradingPost(player.PlayerId).WithUnits(updatedUnits));
+            _state.SetProvince(province.WithAddedTradingPost(player.PlayerId).WithUnits(updatedUnits));
             if (cost > 0)
             {
                 _state.AddGold(_state.CurrentPlayerIndex, -cost);
@@ -264,7 +273,58 @@ namespace Core.Actions
                 int traversedCount = route.Path.Count - 1;
                 int extraPosts = Math.Max(0, CountOwnedTradingPosts(playerId) - _state.Config.StartingTradingPostCount);
                 int gainPerProvince = _state.Config.CaravanBaseGainPerProvince + (extraPosts / 2);
-                _state.AddGold(_state.CurrentPlayerIndex, traversedCount * gainPerProvince);
+                int routeProfit = traversedCount * gainPerProvince;
+
+                for (int step = 0; step < route.Path.Count; step++)
+                {
+                    var p = _state.Provinces[route.Path[step]];
+                    for (int tp = 0; tp < p.TradingPostOwnerIds.Count; tp++)
+                    {
+                        int tpOwnerId = p.TradingPostOwnerIds[tp];
+                        if (tpOwnerId == playerId)
+                        {
+                            routeProfit += 1;
+                        }
+                        else
+                        {
+                            routeProfit += 2;
+                            int postOwnerIdx = _state.IndexOfPlayer(tpOwnerId);
+                            if (postOwnerIdx >= 0)
+                            {
+                                _state.AddVictoryPoints(postOwnerIdx, 1);
+                            }
+                        }
+                    }
+                }
+
+                var destProvince = _state.Provinces[route.Path[route.Path.Count - 1]];
+                int foreignDestOwnerId = ProvinceState.NoTradingPost;
+                for (int tp = 0; tp < destProvince.TradingPostOwnerIds.Count; tp++)
+                {
+                    if (destProvince.TradingPostOwnerIds[tp] != playerId)
+                    {
+                        foreignDestOwnerId = destProvince.TradingPostOwnerIds[tp];
+                        break;
+                    }
+                }
+
+                if (foreignDestOwnerId != ProvinceState.NoTradingPost)
+                {
+                    int destOwnerIdx = _state.IndexOfPlayer(foreignDestOwnerId);
+                    int share = routeProfit / 3;
+                    routeProfit -= share;
+
+                    if (destOwnerIdx >= 0)
+                    {
+                        _state.AddGold(destOwnerIdx, share);
+                        if (_state.Players[destOwnerIdx].Faction == FactionType.Guilds)
+                        {
+                            _state.AddVictoryPoints(destOwnerIdx, 2);
+                        }
+                    }
+                }
+
+                _state.AddGold(_state.CurrentPlayerIndex, routeProfit);
 
                 if (traversedCount >= _state.Config.CaravanMinTraversedForVp)
                 {
@@ -374,6 +434,10 @@ namespace Core.Actions
             }
 
             if (province.HasFort) return ActionResult.ProvinceFortified;
+            if (ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, provinceId, player.PlayerId))
+            {
+                return ActionResult.AdjacentTradingPost;
+            }
             if (IndexOfPlayerUnitType(province.Units, player.PlayerId, UnitType.Trader) < 0)
             {
                 return ActionResult.NoTrader;
@@ -400,7 +464,7 @@ namespace Core.Actions
                 }
             }
 
-            if (!province.HasTradingPost)
+            if (!province.HasTradingPostOwnedBy(player.PlayerId))
             {
                 remainingUnits.Add(new UnitInstance(
                     _state.NextUnitId++, player.PlayerId, FactionType.Guilds, UnitType.Trader, 1, 1));
@@ -411,7 +475,7 @@ namespace Core.Actions
 
             var updatedProvince = province
                 .WithOccupation(player.PlayerId, remainingUnits)
-                .WithTradingPost(player.PlayerId);
+                .WithAddedTradingPost(player.PlayerId);
             _state.SetProvinceDirect(updatedProvince);
 
             if (expelledMilitary.Count > 0)
@@ -420,6 +484,7 @@ namespace Core.Actions
             }
 
             _state.SpendActionPoint();
+            _onPossibleCrisisTrigger?.Invoke(player.PlayerId);
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }
@@ -439,8 +504,13 @@ namespace Core.Actions
             if (player.Gold < goldPrice) return ActionResult.NotEnoughGold;
 
             var province = _state.Provinces[provinceId];
+            if (ProvinceVisibility.IsGuerrillaHiddenInProvince(
+                    province, sourcePlayerId, _state.Players[sourceIdx].Faction, player.PlayerId, player.Faction))
+            {
+                return ActionResult.NoTargetUnits;
+            }
             if (IndexOfPlayerUnitType(province.Units, player.PlayerId, UnitType.Trader) < 0
-                && province.TradingPostOwnerId != player.PlayerId)
+                && !province.HasTradingPostOwnedBy(player.PlayerId))
             {
                 return ActionResult.NoTrader;
             }
@@ -476,7 +546,7 @@ namespace Core.Actions
             int count = 0;
             for (int i = 0; i < _state.Provinces.Length; i++)
             {
-                if (_state.Provinces[i].TradingPostOwnerId == playerId) count++;
+                if (_state.Provinces[i].HasTradingPostOwnedBy(playerId)) count++;
             }
 
             return count;
@@ -533,42 +603,42 @@ namespace Core.Actions
             }
 
             var province = _state.Provinces[provinceId];
-            if (province.HasTradingPost)
+            if (province.OwnerId == player.PlayerId || province.HasTradingPostOwnedBy(player.PlayerId))
             {
                 return ActionResult.AlreadyBuilt;
             }
 
-            var updatedUnits = new List<UnitInstance>(province.Units);
-            if (IndexOfPlayerUnitType(province.Units, player.PlayerId, UnitType.Trader) < 0)
+            if (ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, provinceId, player.PlayerId))
             {
-                updatedUnits.Add(new UnitInstance(
-                    _state.NextUnitId++, player.PlayerId, FactionType.Guilds, UnitType.Trader, 1, 1));
+                return ActionResult.AdjacentTradingPost;
             }
 
-            _state.SetProvince(province.WithTradingPost(player.PlayerId).WithUnits(updatedUnits));
-            _state.PendingGuildTransitionPostsRemaining--;
-
-            bool hasRemainingTarget = false;
-            if (_state.PendingGuildTransitionPostsRemaining > 0)
+            if (HasUnpostedForeignCapital(player.PlayerId) && !_state.SetupCapitalIds.Contains(provinceId))
             {
-                for (int i = 0; i < _state.Provinces.Length; i++)
-                {
-                    if (!_state.Provinces[i].HasTradingPost)
-                    {
-                        hasRemainingTarget = true;
-                        break;
-                    }
-                }
+                return ActionResult.InvalidRulesetShift;
             }
 
-            if (!hasRemainingTarget)
-            {
-                _state.PendingGuildTransitionPostsRemaining = 0;
-                _state.PendingGuildCapitalPlayerId = -1;
-            }
+            _state.SetProvince(province.WithAddedTradingPost(player.PlayerId));
+            _state.PendingGuildTransitionPostsRemaining = 0;
+            _state.PendingGuildCapitalPlayerId = -1;
 
             _state.NotifyStateChanged();
             return ActionResult.Ok;
+        }
+
+        private bool HasUnpostedForeignCapital(int playerId)
+        {
+            foreach (int capId in _state.SetupCapitalIds)
+            {
+                var p = _state.Provinces[capId];
+                if (p.OwnerId != playerId && !p.HasTradingPostOwnedBy(playerId)
+                    && !ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, capId, playerId))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

@@ -9,7 +9,7 @@
             <ui:Label name="gold-label" class="top-text" />
             <ui:VisualElement class="icon icon--vp" />
             <ui:Label name="vp-label" class="top-text" />
-            <ui:Button name="faction-shift-button" text="Faction Shift" class="action-button action-button--compact top-shift-button" focusable="false" />
+            <ui:Button name="faction-shift-button" text="Revolution" class="action-button action-button--compact top-shift-button" focusable="false" />
             <ui:VisualElement class="icon icon--turn top-end" />
             <ui:Label name="turn-label" class="top-text top-text--last" />
         </ui:VisualElement>
@@ -55,7 +55,7 @@
 
         <ui:VisualElement name="shift-overlay" class="layer overlay">
             <ui:VisualElement class="card card--dark shift-card">
-                <ui:Label name="shift-title" text="Faction Shift &amp; Ascension" class="card-title" />
+                <ui:Label name="shift-title" text="Revolution" class="card-title" />
                 <ui:Label name="shift-subtitle" class="card-text" />
                 <ui:VisualElement name="shift-actions-container" class="actions-container" />
                 <ui:Button name="shift-close-button" text="Close" class="action-button" focusable="false" />

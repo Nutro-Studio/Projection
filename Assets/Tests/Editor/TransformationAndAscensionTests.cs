@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using Core.Actions;
 using Core.Board;
 using Core.Combat;
 using Core.Crisis;
@@ -83,9 +84,11 @@ namespace Tests.Editor
                 new ProvinceState(0, "C0", false, new[] { 1 }, 1,
                     new List<UnitInstance> { new(1, 1, FactionType.Zealots, UnitType.Missionary, 1, 1) },
                     churchOwnerId: 1),
-                new ProvinceState(1, "C1", false, new[] { 0 }, 1,
+                new ProvinceState(1, "C1", false, new[] { 0, 2 }, 1,
                     new List<UnitInstance> { new(2, 1, FactionType.Zealots, UnitType.Missionary, 1, 1) },
-                    churchOwnerId: 1)
+                    churchOwnerId: 1),
+                new ProvinceState(2, "Foreign", false, new[] { 1 }, ProvinceState.NeutralOwner,
+                    new List<UnitInstance>())
             };
             var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
 
@@ -94,18 +97,16 @@ namespace Tests.Editor
             Assert.AreEqual(FactionType.Guilds, session.GetPlayer(1).Faction);
             Assert.AreEqual(24, session.GetPlayer(1).VictoryPoints);
             Assert.AreEqual(0, session.CountPlayerUnitsOfType(1, UnitType.Missionary));
-            Assert.IsTrue(session.IsAwaitingGuildCapitalSelection);
-            Assert.AreEqual(2, session.PendingGuildTransitionPostsRemaining);
-
-            Assert.AreEqual(ActionResult.Ok, session.PlaceTransitionTradingPost(0));
+            Assert.AreEqual(1, session.CountOwnedTradingPosts(1));
+            Assert.AreEqual(1, session.CountPlayerUnitsOfType(1, UnitType.Trader));
             Assert.IsTrue(session.IsAwaitingGuildCapitalSelection);
             Assert.AreEqual(1, session.PendingGuildTransitionPostsRemaining);
 
-            Assert.AreEqual(ActionResult.Ok, session.PlaceTransitionTradingPost(1));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceTransitionTradingPost(2));
             Assert.IsFalse(session.IsAwaitingGuildCapitalSelection);
             Assert.AreEqual(0, session.PendingGuildTransitionPostsRemaining);
             Assert.AreEqual(2, session.CountOwnedTradingPosts(1));
-            Assert.AreEqual(2, session.CountPlayerUnitsOfType(1, UnitType.Trader));
+            Assert.AreEqual(1, session.CountPlayerUnitsOfType(1, UnitType.Trader));
             int churches = 0;
             for (int i = 0; i < session.Provinces.Count; i++)
             {
@@ -152,6 +153,80 @@ namespace Tests.Editor
                 Assert.AreEqual(1, session.Provinces[i].OwnerId);
                 Assert.AreEqual(1, session.GetUnitsForPlayer(i, 1, UnitType.RegularMilitary).Count);
             }
+        }
+
+        [Test]
+        public void ForcedCapitulation_CommencesImmediately_AndTransfersRemainingProvincesToForcingPlayer()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(1, FactionType.Zealots, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(2, FactionType.Militants, 14, 20, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Z0", false, new[] { 1, 2 }, 1,
+                    new List<UnitInstance>
+                    {
+                        new(1, 1, FactionType.Zealots, UnitType.RegularMilitary, 1, 1),
+                        new(2, 1, FactionType.Zealots, UnitType.RegularMilitary, 1, 1),
+                        new(3, 1, FactionType.Zealots, UnitType.RegularMilitary, 1, 1)
+                    }),
+                new ProvinceState(1, "Z1", false, new[] { 0 }, 1, new List<UnitInstance>()),
+                new ProvinceState(2, "Z2", false, new[] { 0, 3 }, 1, new List<UnitInstance>()),
+                new ProvinceState(3, "M0", false, new[] { 2 }, 2,
+                    new List<UnitInstance> { new(4, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1) }),
+                new ProvinceState(4, "M1", false, new[] { 3 }, 2, new List<UnitInstance>()),
+                new ProvinceState(5, "M2", false, new[] { 4 }, 2, new List<UnitInstance>())
+            };
+            var dice = new ScriptedDiceRoller { AttackerRoll = (3, 3, 3), DefenderRoll = (1, 1, 1) };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: true, dice: dice);
+
+            // P1 (Zealots) moves into M0 (province 3) and captures it from P2 (Militants), reducing P2 to 2 provinces (< 3).
+            Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(0, 3, new[] { 1, 2, 3 })));
+            Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(3, 2));
+
+            // Immediately on P1's turn, P2 has capitulated into Guerrillas and remaining provinces (4, 5) belong to P1.
+            var p2 = session.GetPlayer(2);
+            Assert.AreEqual(FactionType.Guerrillas, p2.Faction);
+            Assert.AreEqual(0, p2.Gold);
+            Assert.AreEqual(16, p2.VictoryPoints);
+            Assert.AreEqual(1, session.Provinces[4].OwnerId);
+            Assert.AreEqual(1, session.Provinces[5].OwnerId);
+            Assert.AreEqual(2, session.Provinces[4].RebellionCell.OwnerId);
+            Assert.AreEqual(2, session.Provinces[5].RebellionCell.OwnerId);
+        }
+
+        [Test]
+        public void GuerrillaAscension_RequiresAtLeastThreeOpenRebellions_InAdditionToFiveCells()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(1, FactionType.Guerrillas, 10, 30, new List<UnitInstance>()),
+                new PlayerProfile(2, FactionType.Militants, 10, 0, new List<UnitInstance>())
+            };
+
+            var provinces = new ProvinceState[5];
+            for (int i = 0; i < 5; i++)
+            {
+                provinces[i] = new ProvinceState(
+                    i,
+                    $"Rebel_{i}",
+                    false,
+                    i == 0 ? new[] { 1 } : new[] { i - 1 },
+                    2,
+                    new List<UnitInstance>(),
+                    rebellionCell: new RebellionCell(1, isOpenRebellion: i < 2));
+            }
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: true);
+            Assert.IsFalse(session.CanAscend());
+            Assert.AreEqual(ActionResult.InvalidRulesetShift, session.Ascend(FactionType.Militants));
+
+            // Incite a 3rd rebellion -> now 5 cells and 3 open rebellions -> can ascend.
+            Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(2));
+            Assert.IsTrue(session.CanAscend());
+            Assert.AreEqual(ActionResult.Ok, session.Ascend(FactionType.Militants));
         }
     }
 }

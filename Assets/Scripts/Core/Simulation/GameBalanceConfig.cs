@@ -7,6 +7,7 @@
         public int StartingGold { get; init; } = 10;
         public int UnitCost { get; init; } = 3;
         public int GuildUnitCost { get; init; } = 4;
+        public int ZealotUnitCost { get; init; } = 4;
         public int MissionaryCost { get; init; } = 3;
         public int TraderCost { get; init; } = 2;
         public int ChurchCost { get; init; } = 4;
@@ -34,12 +35,14 @@
         public int BaseActionPoints { get; init; } = 4;
         public int CrisisProvinceThreshold { get; init; } = 3;
         public int AscensionProvinceThreshold { get; init; } = 5;
+        public int AscensionOpenRebellionThreshold { get; init; } = 3;
 
         public GameBalanceConfig WithSpeed(int baseActionPoints, int victoryPointsThreshold) => new()
         {
             StartingGold = StartingGold,
             UnitCost = UnitCost,
             GuildUnitCost = GuildUnitCost,
+            ZealotUnitCost = ZealotUnitCost,
             MissionaryCost = MissionaryCost,
             TraderCost = TraderCost,
             ChurchCost = ChurchCost,
@@ -65,7 +68,8 @@
             VictoryPointsThreshold = victoryPointsThreshold,
             BaseActionPoints = baseActionPoints,
             CrisisProvinceThreshold = CrisisProvinceThreshold,
-            AscensionProvinceThreshold = AscensionProvinceThreshold
+            AscensionProvinceThreshold = AscensionProvinceThreshold,
+            AscensionOpenRebellionThreshold = AscensionOpenRebellionThreshold
         };
     }
 }

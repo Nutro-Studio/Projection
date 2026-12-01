@@ -11,7 +11,7 @@ namespace Core.Actions
     internal sealed class SetupHandler
     {
         private readonly GameSessionState _state;
-        private bool _guildPostsPrepared;
+        private bool _guildAutoPostsPrepared;
 
         public SetupHandler(GameSessionState state)
         {
@@ -37,17 +37,29 @@ namespace Core.Actions
                            && province.OwnerId == ProvinceState.NeutralOwner;
 
                 case SetupPhase.GuerrillaCell:
-                    if (province.RebellionCell != null) return false;
+                    if (province.GetRebellionCell(_state.CurrentPlayer.PlayerId) != null) return false;
+                    if (province.OwnerId == ProvinceState.NeutralOwner) return false;
                     if (HasAvailableLandedNonCapitalProvince())
                     {
-                        return province.OwnerId != ProvinceState.NeutralOwner
-                               && !_state.SetupCapitalIds.Contains(provinceId);
+                        return !_state.SetupCapitalIds.Contains(provinceId);
                     }
 
                     return true;
 
+                case SetupPhase.GuildTradingPost:
+                    if (province.HasTradingPostOwnedBy(_state.CurrentPlayer.PlayerId)) return false;
+                    if (ProvinceVisibility.HasAdjacentTradingPost(
+                            _state.Provinces, provinceId, _state.CurrentPlayer.PlayerId))
+                    {
+                        return false;
+                    }
+
+                    return HasAvailableUnpostedCapital()
+                        ? _state.SetupCapitalIds.Contains(provinceId)
+                        : true;
+
                 case SetupPhase.GuildTrader:
-                    return province.TradingPostOwnerId == _state.CurrentPlayer.PlayerId;
+                    return province.HasTradingPostOwnedBy(_state.CurrentPlayer.PlayerId);
 
                 default:
                     return false;
@@ -63,19 +75,25 @@ namespace Core.Actions
             {
                 case SetupPhase.MilitantCapital:
                     ExecuteMilitantCapitalSelection(provinceId);
+                    AdvanceSetupStep();
                     break;
                 case SetupPhase.ZealotCapital:
                     ExecuteZealotCapitalSelection(provinceId);
+                    AdvanceSetupStep();
                     break;
                 case SetupPhase.GuerrillaCell:
                     ExecuteGuerrillaCellSelection(provinceId);
+                    AdvanceSetupStep();
+                    break;
+                case SetupPhase.GuildTradingPost:
+                    ExecuteGuildTradingPostSelection(provinceId);
                     break;
                 case SetupPhase.GuildTrader:
                     ExecuteGuildTraderSelection(provinceId);
+                    AdvanceSetupStep();
                     break;
             }
 
-            AdvanceSetupStep();
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }
@@ -110,19 +128,46 @@ namespace Core.Actions
         {
             int playerIdx = order[cursor];
             _state.CurrentPlayerIndex = playerIdx;
-            var faction = _state.Players[playerIdx].Faction;
-            _state.SetupPhase = faction switch
-            {
-                FactionType.Militants => SetupPhase.MilitantCapital,
-                FactionType.Zealots => SetupPhase.ZealotCapital,
-                FactionType.Guerrillas => SetupPhase.GuerrillaCell,
-                FactionType.Guilds => SetupPhase.GuildTrader,
-                _ => SetupPhase.Completed
-            };
+            var player = _state.Players[playerIdx];
 
-            if (_state.SetupPhase == SetupPhase.GuildTrader && !_guildPostsPrepared)
+            switch (player.Faction)
             {
-                PrepareGuildTradingPosts();
+                case FactionType.Militants:
+                    _state.SetupPhase = SetupPhase.MilitantCapital;
+                    break;
+                case FactionType.Zealots:
+                    _state.SetupPhase = SetupPhase.ZealotCapital;
+                    break;
+                case FactionType.Guerrillas:
+                    _state.SetupPhase = SetupPhase.GuerrillaCell;
+                    break;
+                case FactionType.Guilds:
+                    if (_state.SetupCapitalIds.Count > 2)
+                    {
+                        if (CountOwnedTradingPosts(player.PlayerId) < _state.Config.StartingTradingPostCount
+                            && HasAnyUnpostedProvince())
+                        {
+                            _state.SetupPhase = SetupPhase.GuildTradingPost;
+                        }
+                        else
+                        {
+                            _state.SetupPhase = SetupPhase.GuildTrader;
+                        }
+                    }
+                    else
+                    {
+                        if (!_guildAutoPostsPrepared)
+                        {
+                            PrepareAutoGuildTradingPosts();
+                        }
+
+                        _state.SetupPhase = SetupPhase.GuildTrader;
+                    }
+
+                    break;
+                default:
+                    _state.SetupPhase = SetupPhase.Completed;
+                    break;
             }
         }
 
@@ -197,13 +242,26 @@ namespace Core.Actions
             };
 
             _state.SetProvinceDirect(province
-                .WithRebellionCell(new RebellionCell(guerrillaId, false))
+                .WithUpsertedRebellionCell(new RebellionCell(guerrillaId, false))
                 .WithUnits(units));
         }
 
-        private void PrepareGuildTradingPosts()
+        private void ExecuteGuildTradingPostSelection(int provinceId)
         {
-            _guildPostsPrepared = true;
+            int guildId = _state.CurrentPlayer.PlayerId;
+            var province = _state.Provinces[provinceId];
+            _state.SetProvinceDirect(province.WithAddedTradingPost(guildId));
+
+            if (CountOwnedTradingPosts(guildId) >= _state.Config.StartingTradingPostCount
+                || !HasAnyUnpostedProvince())
+            {
+                _state.SetupPhase = SetupPhase.GuildTrader;
+            }
+        }
+
+        private void PrepareAutoGuildTradingPosts()
+        {
+            _guildAutoPostsPrepared = true;
 
             var guildPlayerIds = new List<int>();
             for (int i = 0; i < _state.Players.Length; i++)
@@ -230,15 +288,16 @@ namespace Core.Actions
                 }
             }
 
-            int cursor = 0;
             for (int g = 0; g < guildPlayerIds.Count; g++)
             {
                 int guildId = guildPlayerIds[g];
                 int placed = 0;
-                while (placed < _state.Config.StartingTradingPostCount && cursor < candidates.Count)
+                for (int c = 0; c < candidates.Count && placed < _state.Config.StartingTradingPostCount; c++)
                 {
-                    int pid = candidates[cursor++];
-                    _state.SetProvinceDirect(_state.Provinces[pid].WithTradingPost(guildId));
+                    int pid = candidates[c];
+                    if (_state.Provinces[pid].HasTradingPostOwnedBy(guildId)) continue;
+                    if (ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, pid, guildId)) continue;
+                    _state.SetProvinceDirect(_state.Provinces[pid].WithAddedTradingPost(guildId));
                     placed++;
                 }
             }
@@ -256,29 +315,74 @@ namespace Core.Actions
             _state.SetProvinceDirect(province.WithUnits(units));
         }
 
+        /// <summary>
+        /// Preserves player list order within two groups: landed players first (Militants/Zealots),
+        /// then unlanded players (Guerrillas/Guilds).
+        /// </summary>
         private List<int> BuildSetupOrder()
         {
             var order = new List<int>(_state.Players.Length);
-            FactionType[] phases =
-            {
-                FactionType.Militants,
-                FactionType.Zealots,
-                FactionType.Guerrillas,
-                FactionType.Guilds
-            };
 
-            for (int f = 0; f < phases.Length; f++)
+            for (int i = 0; i < _state.Players.Length; i++)
             {
-                for (int i = 0; i < _state.Players.Length; i++)
+                var f = _state.Players[i].Faction;
+                if (f == FactionType.Militants || f == FactionType.Zealots)
                 {
-                    if (_state.Players[i].Faction == phases[f])
-                    {
-                        order.Add(i);
-                    }
+                    order.Add(i);
+                }
+            }
+
+            for (int i = 0; i < _state.Players.Length; i++)
+            {
+                var f = _state.Players[i].Faction;
+                if (f == FactionType.Guerrillas || f == FactionType.Guilds)
+                {
+                    order.Add(i);
                 }
             }
 
             return order;
+        }
+
+        private int CountOwnedTradingPosts(int playerId)
+        {
+            int count = 0;
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                if (_state.Provinces[i].HasTradingPostOwnedBy(playerId)) count++;
+            }
+
+            return count;
+        }
+
+        private bool HasAvailableUnpostedCapital()
+        {
+            int playerId = _state.CurrentPlayer.PlayerId;
+            foreach (int capId in _state.SetupCapitalIds)
+            {
+                if (!_state.Provinces[capId].HasTradingPostOwnedBy(playerId)
+                    && !ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, capId, playerId))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool HasAnyUnpostedProvince()
+        {
+            int playerId = _state.CurrentPlayer.PlayerId;
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                if (!_state.Provinces[i].HasTradingPostOwnedBy(playerId)
+                    && !ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, i, playerId))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private int CountLandedPlayers()

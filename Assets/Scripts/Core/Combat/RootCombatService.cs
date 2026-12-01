@@ -30,9 +30,11 @@ namespace Core.Combat
             int attackerAssigned = Math.Max(rollSumA, rollSumB);
             int defenderAssigned = Math.Min(rollSumA, rollSumB);
 
-            // 3. Root Cap Rule: Hits cannot exceed surviving unit count
+            // 3. Root Cap Rule: Hits cannot exceed surviving unit count (non-combatants deal 0 damage)
             int attackerEffectiveHits = Math.Min(attackerAssigned, context.Attackers.Count);
-            int defenderEffectiveHits = Math.Min(defenderAssigned, context.Defenders.Count);
+            int defenderEffectiveHits = context.DefenderDealsNoDamage
+                ? 0
+                : Math.Min(defenderAssigned, context.Defenders.Count);
 
             // 4. Resolve Fortification Armor (+1 HP)
             bool fortArmorActive = context.DefenderHasFort && context.DefenderReceivesFortBonus;

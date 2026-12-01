@@ -12,15 +12,18 @@ namespace Core.Actions
         private readonly GameSessionState _state;
         private readonly ICombatService _combatService;
         private readonly IReadOnlyDictionary<FactionType, IFactionRuleset> _rulesets;
+        private readonly Action<int> _onPossibleCrisisTrigger;
 
         public MovementAndCombatHandler(
             GameSessionState state,
             ICombatService combatService,
-            IReadOnlyDictionary<FactionType, IFactionRuleset> rulesets)
+            IReadOnlyDictionary<FactionType, IFactionRuleset> rulesets,
+            Action<int> onPossibleCrisisTrigger = null)
         {
             _state = state;
             _combatService = combatService;
             _rulesets = rulesets;
+            _onPossibleCrisisTrigger = onPossibleCrisisTrigger;
         }
 
         public ActionResult ValidateMoveOrigin(int provinceId)
@@ -69,6 +72,7 @@ namespace Core.Actions
             _state.SetProvince(from.WithUnits(stayers));
             _state.SetProvince(to.WithUnits(Concat(to.Units, movers)));
             _state.SpendActionPoint();
+            _onPossibleCrisisTrigger?.Invoke(_state.CurrentPlayer.PlayerId);
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }
@@ -85,6 +89,12 @@ namespace Core.Actions
             if (defender == null) return ActionResult.InvalidBattleTarget;
 
             var province = _state.Provinces[provinceId];
+            if (ProvinceVisibility.IsGuerrillaHiddenInProvince(
+                    province, defenderPlayerId, defender.Faction, attacker.PlayerId, attacker.Faction))
+            {
+                return ActionResult.NoTargetUnits;
+            }
+
             int previousOwnerId = province.OwnerId;
 
             var attackers = GetUnitsForPlayer(provinceId, attacker.PlayerId, UnitType.RegularMilitary);
@@ -168,6 +178,62 @@ namespace Core.Actions
             _state.NotifyBattleResolved(new CombatReport(
                 province.Name, attacker.PlayerId, defenderPlayerId,
                 attackers.Count, defenders.Count, provinceCaptured, result));
+
+            _onPossibleCrisisTrigger?.Invoke(attacker.PlayerId);
+            _state.NotifyStateChanged();
+            return ActionResult.Ok;
+        }
+
+        public ActionResult AttackMissionaries(int provinceId, int defenderPlayerId)
+        {
+            if (_state.IsGameOver) return ActionResult.GameOver;
+            if (_state.CurrentPlayer.ActionPoints <= 0) return ActionResult.NoActionPoints;
+
+            var attacker = _state.CurrentPlayer;
+            if (attacker.PlayerId == defenderPlayerId) return ActionResult.InvalidBattleTarget;
+
+            var defender = _state.GetPlayer(defenderPlayerId);
+            if (defender == null) return ActionResult.InvalidBattleTarget;
+
+            var province = _state.Provinces[provinceId];
+            var attackers = GetUnitsForPlayer(provinceId, attacker.PlayerId, UnitType.RegularMilitary);
+            if (attackers.Count == 0) return ActionResult.NoMilitaryUnits;
+
+            var defenders = GetUnitsForPlayer(provinceId, defenderPlayerId, UnitType.Missionary);
+            if (defenders.Count == 0) return ActionResult.NoTargetUnits;
+
+            bool defenderHasFort = province.HasFort && province.OwnerId == defenderPlayerId;
+            bool receivesFortBonus = _rulesets.TryGetValue(defender.Faction, out var ruleset)
+                                     && ruleset.ReceivesFortificationBonus;
+
+            var result = _combatService.ResolveBattle(
+                new CombatContext(attackers, defenders, defenderHasFort, receivesFortBonus, DefenderDealsNoDamage: true));
+
+            var bystanders = new List<UnitInstance>(province.Units.Count);
+            for (int i = 0; i < province.Units.Count; i++)
+            {
+                var unit = province.Units[i];
+                bool isAttacker = unit.OwnerPlayerId == attacker.PlayerId && unit.Type == UnitType.RegularMilitary;
+                bool isDefender = unit.OwnerPlayerId == defenderPlayerId && unit.Type == UnitType.Missionary;
+                if (!isAttacker && !isDefender) bystanders.Add(unit);
+            }
+
+            var updatedUnits = Concat(bystanders, result.SurvivingAttackers);
+            if (result.DefenderMustRetreat)
+            {
+                RetreatUnits(province, defenderPlayerId, result.SurvivingDefenders);
+            }
+            else
+            {
+                updatedUnits = Concat(updatedUnits, result.SurvivingDefenders);
+            }
+
+            _state.SetProvince(province.WithUnits(updatedUnits));
+            _state.SpendActionPoint();
+
+            _state.NotifyBattleResolved(new CombatReport(
+                province.Name, attacker.PlayerId, defenderPlayerId,
+                attackers.Count, defenders.Count, false, result));
 
             _state.NotifyStateChanged();
             return ActionResult.Ok;

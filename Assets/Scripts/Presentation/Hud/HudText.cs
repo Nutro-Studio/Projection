@@ -158,6 +158,9 @@ namespace Presentation.Hud
         public static string BuyGuildUnitButton(GameBalanceConfig config = null) =>
             $"Buy Military ({(config ?? GameBalanceConfig.Default).GuildUnitCost}G)";
 
+        public static string BuyZealotUnitButton(GameBalanceConfig config = null) =>
+            $"Buy Military ({(config ?? GameBalanceConfig.Default).ZealotUnitCost}G)";
+
         public static string BuyMissionaryButton(GameBalanceConfig config = null) =>
             $"Buy Missionary ({(config ?? GameBalanceConfig.Default).MissionaryCost}G)";
 
@@ -171,37 +174,42 @@ namespace Presentation.Hud
             $"Build Church ({(config ?? GameBalanceConfig.Default).ChurchCost}G)";
 
         public static string BuildTradingPostButton(int cost) =>
-            cost == 0 ? "Trading Post (Free)" : $"Trading Post ({cost}G)";
+            cost == 0 ? "Build Post (Free)" : $"Build Post ({cost}G)";
 
-        public static string ConfirmCaravanButton(int nodes) => $"Assign & Move Caravan ({nodes} nodes)";
-        public static string AdvanceCaravanButton() => "Move Caravan (+2 tiles)";
+        public static string ConfirmCaravanButton(int nodes) => $"Send Caravan ({nodes} nodes)";
+        public static string AdvanceCaravanButton() => "Move Caravan (+2)";
 
         public static string LevyEscortButton(PlayerProfile source, GameBalanceConfig config = null)
         {
             var cfg = config ?? GameBalanceConfig.Default;
-            return $"Levy Escort from P{source.PlayerId} ({cfg.DefaultLevyPrice}G, {cfg.LevyDurationTurns}t)";
+            return $"Hire P{source.PlayerId} Unit ({cfg.DefaultLevyPrice}G, {cfg.LevyDurationTurns}t)";
         }
 
-        public static string ConsecrateButton() => "Consecrate";
+        public static string ConsecrateButton() => "Place Presence";
 
-        public static string DivineConversionButton() => "Divine Conversion";
+        public static string DivineConversionButton() => "Convert Enemies";
 
-        public static string PlaceCellButton(int cost) => $"Place Cell ({cost}G)";
+        public static string PlaceCellButton(int cost) => $"Place Rebel Cell ({cost}G)";
 
         public static string InciteRebellionButton() => "Incite Rebellion";
 
-        public static string MartialLawButton() => "Martial Law";
+        public static string MartialLawButton() => "Crush Rebellion";
 
-        public static string InquisitionButton() => "Inquisition";
+        public static string InquisitionButton() => "Remove Church (+1 VP)";
+        public static string InquisitionTargetButton(PlayerProfile target) => $"Remove P{target.PlayerId} Church (+1 VP)";
 
-        public static string CleanseButton() => "Cleanse Province";
-        public static string CaravanNetworkButton() => "Caravan Network";
-        public static string HostileBuyoutButton(int cost) => $"Hostile Buyout ({cost}G)";
-        public static string EmbargoButton(PlayerProfile guild) => $"Embargo P{guild.PlayerId}";
-        public static string RaidCaravanButton(PlayerProfile guild) => $"Raid P{guild.PlayerId} Caravan";
+        public static string CleanseButton() => "Remove Presence";
+        public static string CleanseTargetButton(PlayerProfile target) => $"Remove P{target.PlayerId} Presence";
+        public static string CaravanNetworkButton() => "Start Caravan";
+        public static string HostileBuyoutButton(int cost) => $"Buy Province ({cost}G)";
+        public static string EmbargoButton(PlayerProfile guild) => $"Trade Ban P{guild.PlayerId}";
+        public static string RaidCaravanButton(PlayerProfile guild) => $"Raid P{guild.PlayerId} Trader";
 
         public static string AttackButton(PlayerProfile enemy) =>
             $"Attack P{enemy.PlayerId} ({Faction(enemy.Faction)})";
+
+        public static string AttackMissionariesButton(PlayerProfile enemy) =>
+            $"Attack P{enemy.PlayerId} Missionaries";
 
         public static string ShiftButton(FactionType target, bool isAscension) =>
             isAscension ? $"Ascend -> {Faction(target)}" : $"Shift -> {Faction(target)}";
@@ -242,6 +250,10 @@ namespace Presentation.Hud
             ActionResult.NotEmbargoed => "Declare an Embargo before raiding Guild caravans.",
             ActionResult.CaravanAlreadyAssigned => "This trader is already assigned to an active caravan route.",
             ActionResult.TraderEscorted => "Defeat the Guild escort in battle before raiding the Trader.",
+            ActionResult.AdjacentTradingPost => "Cannot place a Trading Post adjacent to one you already own.",
+            ActionResult.NeutralProvince => "Cannot place or incite a rebellion in a neutral province.",
+            ActionResult.NoReligiousPresence => "This province needs your Religious Presence token.",
+            ActionResult.RebellionCellLimitReached => "Maximum of 5 rebellion cells reached.",
             _ => result.ToString()
         };
 
@@ -256,6 +268,8 @@ namespace Presentation.Hud
                     $"Setup ({who}) — Click a highlighted neutral edge province for your capital.",
                 SetupPhase.GuerrillaCell =>
                     $"Setup ({who}) — Click a highlighted province for your undercover cell.",
+                SetupPhase.GuildTradingPost =>
+                    $"Setup ({who}) — Click a highlighted capital to place a starting Trading Post.",
                 SetupPhase.GuildTrader =>
                     $"Setup ({who}) — Click one of your highlighted Trading Posts to place your Trader.",
                 _ => string.Empty
@@ -269,9 +283,7 @@ namespace Presentation.Hud
             int remainingGuildPosts = 0)
         {
             if (isSelectingGuildCapital)
-                return remainingGuildPosts > 0
-                    ? $"Select a highlighted province to place a free Trading Post ({remainingGuildPosts} remaining)."
-                    : "Select a highlighted province to place your free Trading Post.";
+                return "Select another player's capital to place your second free Trading Post.";
             if (isTargetingMove) return "Click a highlighted province to move. Esc cancels.";
 
             return hasSelection
@@ -335,16 +347,19 @@ namespace Presentation.Hud
         {
             if (province.Units.Count == 0) return string.Empty;
 
-            bool hideUndercover = province.RebellionCell != null
-                                  && !province.RebellionCell.IsOpenRebellion
-                                  && province.RebellionCell.OwnerId != viewerPlayerId;
-            int hiddenOwnerId = hideUndercover ? province.RebellionCell.OwnerId : ProvinceState.NeutralOwner;
-
+            var viewerFaction = getPlayer?.Invoke(viewerPlayerId)?.Faction;
             var playerIds = new List<int>();
             for (int i = 0; i < province.Units.Count; i++)
             {
-                int ownerId = province.Units[i].OwnerPlayerId;
-                if (ownerId == hiddenOwnerId) continue;
+                var unit = province.Units[i];
+                var owner = getPlayer?.Invoke(unit.OwnerPlayerId);
+                FactionType ownerFaction = owner?.Faction ?? unit.OriginalFaction;
+                if (!ProvinceVisibility.IsUnitVisibleTo(province, unit, ownerFaction, viewerPlayerId, viewerFaction))
+                {
+                    continue;
+                }
+
+                int ownerId = unit.OwnerPlayerId;
                 if (!playerIds.Contains(ownerId))
                 {
                     playerIds.Add(ownerId);
@@ -399,35 +414,44 @@ namespace Presentation.Hud
             Func<int, PlayerProfile> getPlayer,
             int viewerPlayerId = ProvinceState.NeutralOwner)
         {
-            var markers = new List<string>(3);
+            var markers = new List<string>(4);
 
-            if (province.HasChurch)
+            for (int i = 0; i < province.ChurchOwnerIds.Count; i++)
             {
-                var owner = getPlayer(province.ChurchOwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{province.ChurchOwnerId}";
+                int ownerId = province.ChurchOwnerIds[i];
+                var owner = getPlayer(ownerId);
+                string who = owner != null ? $"P{owner.PlayerId}" : $"P{ownerId}";
                 markers.Add($"Church ({who})");
             }
 
-            if (province.PresenceToken != null)
+            for (int i = 0; i < province.PresenceTokens.Count; i++)
             {
-                var owner = getPlayer(province.PresenceToken.OwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{province.PresenceToken.OwnerId}";
+                int ownerId = province.PresenceTokens[i].OwnerId;
+                var owner = getPlayer(ownerId);
+                string who = owner != null ? $"P{owner.PlayerId}" : $"P{ownerId}";
                 markers.Add($"Religious Presence ({who})");
             }
 
-            if (province.RebellionCell != null
-                && (province.RebellionCell.IsOpenRebellion || province.RebellionCell.OwnerId == viewerPlayerId))
+            var viewerFaction = getPlayer?.Invoke(viewerPlayerId)?.Faction;
+            for (int i = 0; i < province.RebellionCells.Count; i++)
             {
-                var owner = getPlayer(province.RebellionCell.OwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{province.RebellionCell.OwnerId}";
-                string state = province.RebellionCell.IsOpenRebellion ? "OPEN REBELLION" : "Undercover Cell";
+                var cell = province.RebellionCells[i];
+                if (!cell.IsOpenRebellion && cell.OwnerId != viewerPlayerId && viewerFaction != FactionType.Guerrillas)
+                {
+                    continue;
+                }
+
+                var owner = getPlayer(cell.OwnerId);
+                string who = owner != null ? $"P{owner.PlayerId}" : $"P{cell.OwnerId}";
+                string state = cell.IsOpenRebellion ? "OPEN REBELLION" : "Undercover Cell";
                 markers.Add($"{state} ({who})");
             }
 
-            if (province.HasTradingPost)
+            for (int i = 0; i < province.TradingPostOwnerIds.Count; i++)
             {
-                var owner = getPlayer(province.TradingPostOwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{province.TradingPostOwnerId}";
+                int ownerId = province.TradingPostOwnerIds[i];
+                var owner = getPlayer(ownerId);
+                string who = owner != null ? $"P{owner.PlayerId}" : $"P{ownerId}";
                 markers.Add($"Trading Post ({who})");
             }
 
@@ -435,7 +459,7 @@ namespace Presentation.Hud
         }
 
         public static string DivineConversionButton(int count, int available) =>
-            available > 1 ? $"Divine Conversion ({count}/{available})" : "Divine Conversion";
+            available > 1 ? $"Convert Enemies ({count}/{available})" : "Convert Enemies";
 
         public static string ConversionTitle(ConversionReport report)
         {
