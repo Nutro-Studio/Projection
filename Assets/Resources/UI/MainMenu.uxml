@@ -1,0 +1,40 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="MainMenu.uss" />
+    <ui:VisualElement name="menu-root" class="menu-root">
+        <ui:VisualElement name="main-card" class="card card--dark main-card">
+            <ui:Label text="PROJECTION" class="menu-title" />
+            <ui:Label text="Asymmetric Continental Strategy" class="menu-subtitle" />
+            <ui:Button name="new-game-button" text="New Game" class="action-button action-button--primary" focusable="false" />
+            <ui:Button name="quit-button" text="Quit" class="action-button" focusable="false" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="preset-overlay" class="overlay">
+            <ui:VisualElement class="card card--light preset-card">
+                <ui:Label text="New Game Preset" class="card-title" />
+
+                <ui:Label text="Players &amp; Starting Factions (2-8)" class="section-label" />
+                <ui:Label name="faction-caps-label" class="caps-label" />
+                <ui:ScrollView name="players-list" class="players-list" />
+                <ui:Button name="add-player-button" text="+ Add Player" class="action-button action-button--compact" focusable="false" />
+
+                <ui:Label text="Game Speed" class="section-label" />
+                <ui:VisualElement class="speed-row">
+                    <ui:Button name="speed-fast-button" text="Fast (5 AP / 35 VP)" class="action-button action-button--compact speed-button" focusable="false" />
+                    <ui:Button name="speed-normal-button" text="Normal (4 AP / 50 VP)" class="action-button action-button--compact speed-button" focusable="false" />
+                    <ui:Button name="speed-epic-button" text="Epic (3 AP / 75 VP)" class="action-button action-button--compact speed-button" focusable="false" />
+                </ui:VisualElement>
+
+                <ui:Label text="Map Seed" class="section-label" />
+                <ui:VisualElement class="seed-row">
+                    <ui:TextField name="seed-input" class="seed-input" />
+                    <ui:Button name="seed-random-button" text="Randomize" class="action-button action-button--compact seed-random-button" focusable="false" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="footer-row">
+                    <ui:Button name="preset-back-button" text="Back" class="action-button footer-button" focusable="false" />
+                    <ui:Button name="start-game-button" text="Start Game" class="action-button action-button--primary footer-button" focusable="false" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

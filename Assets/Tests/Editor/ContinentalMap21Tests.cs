@@ -322,5 +322,50 @@ namespace Tests.Editor
                 }
             }
         }
+
+        [Test]
+        public void InteractiveSetup_SevenPlayerCustomPreset_CompletesAllPlacementsAndAppliesSpeed()
+        {
+            var map = ContinentalMapBuilder.GenerateRandomMap21(new Random(77));
+            var config = GameBalanceConfig.Default.WithSpeed(baseActionPoints: 5, victoryPointsThreshold: 35);
+            var factions = new[]
+            {
+                FactionType.Militants,
+                FactionType.Militants,
+                FactionType.Zealots,
+                FactionType.Zealots,
+                FactionType.Guerrillas,
+                FactionType.Guerrillas,
+                FactionType.Guilds
+            };
+            var players = ContinentalMapBuilder.CreatePlayers(factions, config);
+            var provinces = ContinentalMapBuilder.BuildProvinces(map.Seeds, players);
+            var roller = new SystemRandomDiceRoller();
+            var rulesets = TestSessionFactory.CreateRulesets();
+            var session = new GameSession(
+                new RootCombatService(roller),
+                new CrisisDirector(rulesets, config),
+                rulesets,
+                roller,
+                players,
+                provinces,
+                crisisEnabled: true,
+                config: config,
+                edgeProvinceIds: map.EdgeProvinceIds,
+                initialSetupPhase: SetupPhase.MilitantCapital);
+
+            for (int step = 0; step < factions.Length; step++)
+            {
+                Assert.IsFalse(session.IsSetupComplete);
+                int target = FindValidSetupTarget(session);
+                Assert.GreaterOrEqual(target, 0, $"No valid setup target on step {step} ({session.SetupPhase}).");
+                Assert.AreEqual(ActionResult.Ok, session.SelectSetupProvince(target));
+            }
+
+            Assert.IsTrue(session.IsSetupComplete);
+            Assert.AreEqual(1, session.TurnNumber);
+            Assert.AreEqual(5, session.CurrentPlayer.ActionPoints);
+            Assert.AreEqual(35, session.Config.VictoryPointsThreshold);
+        }
     }
 }

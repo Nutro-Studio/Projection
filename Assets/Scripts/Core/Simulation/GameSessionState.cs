@@ -17,6 +17,8 @@ namespace Core.Simulation
         public readonly Dictionary<int, ActiveCaravanRoute> ActiveCaravans = new();
 
         public SetupPhase SetupPhase;
+        public int SetupCursor;
+        public readonly HashSet<int> SetupCapitalIds = new();
         public int MilitantCapitalId = -1;
         public int ZealotCapitalId = -1;
         public int CurrentPlayerIndex;

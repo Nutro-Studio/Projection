@@ -33,6 +33,13 @@ namespace Presentation
             var configAsset = Resources.Load<GameBalanceConfigAsset>("Config/GameBalanceConfig");
             var config = configAsset != null ? configAsset.ToCoreConfig() : GameBalanceConfig.Default;
 
+            var preset = GameLaunchSettings.PendingPreset;
+            if (preset != null)
+            {
+                var (ap, vp) = GameLaunchSettings.GetSpeedValues(preset.Speed);
+                config = config.WithSpeed(ap, vp);
+            }
+
             var rulesets = new Dictionary<FactionType, IFactionRuleset>
             {
                 { FactionType.Militants, new MilitantRuleset() },
@@ -45,8 +52,11 @@ namespace Presentation
             var combatService = new RootCombatService(diceRoller);
             var crisisDirector = new CrisisDirector(rulesets, config);
 
-            var players = ContinentalMapBuilder.CreatePlayers(config);
-            var generatedMap = ContinentalMapBuilder.GenerateRandomMap21();
+            var players = preset != null
+                ? ContinentalMapBuilder.CreatePlayers(preset.PlayerFactions, config)
+                : ContinentalMapBuilder.CreatePlayers(config);
+            var mapRng = preset != null ? new System.Random(preset.MapSeed) : null;
+            var generatedMap = ContinentalMapBuilder.GenerateRandomMap21(mapRng);
             var views = SpawnContinentalViews(generatedMap);
 
             var session = new GameSession(

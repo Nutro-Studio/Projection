@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Core.Board;
 using Core.Combat;
@@ -10,10 +11,15 @@ namespace Core.Actions
     internal sealed class SetupHandler
     {
         private readonly GameSessionState _state;
+        private bool _guildPostsPrepared;
 
         public SetupHandler(GameSessionState state)
         {
             _state = state;
+            if (!IsSetupComplete)
+            {
+                SyncInitialSetupState();
+            }
         }
 
         public bool IsSetupComplete => _state.SetupPhase == SetupPhase.Completed;
@@ -23,20 +29,29 @@ namespace Core.Actions
             if (provinceId < 0 || provinceId >= _state.Provinces.Length) return false;
 
             var province = _state.Provinces[provinceId];
-            return _state.SetupPhase switch
+            switch (_state.SetupPhase)
             {
-                SetupPhase.MilitantCapital =>
-                    _state.EdgeProvinceIds.Contains(provinceId) && province.OwnerId == ProvinceState.NeutralOwner,
-                SetupPhase.ZealotCapital =>
-                    _state.EdgeProvinceIds.Contains(provinceId) && province.OwnerId == ProvinceState.NeutralOwner,
-                SetupPhase.GuerrillaCell =>
-                    province.OwnerId != ProvinceState.NeutralOwner
-                    && provinceId != _state.MilitantCapitalId
-                    && provinceId != _state.ZealotCapitalId,
-                SetupPhase.GuildTrader =>
-                    province.TradingPostOwnerId == FindPlayerId(FactionType.Guilds),
-                _ => false
-            };
+                case SetupPhase.MilitantCapital:
+                case SetupPhase.ZealotCapital:
+                    return (_state.EdgeProvinceIds.Contains(provinceId) || !HasAnyNeutralEdgeProvince())
+                           && province.OwnerId == ProvinceState.NeutralOwner;
+
+                case SetupPhase.GuerrillaCell:
+                    if (province.RebellionCell != null) return false;
+                    if (HasAvailableLandedNonCapitalProvince())
+                    {
+                        return province.OwnerId != ProvinceState.NeutralOwner
+                               && !_state.SetupCapitalIds.Contains(provinceId);
+                    }
+
+                    return true;
+
+                case SetupPhase.GuildTrader:
+                    return province.TradingPostOwnerId == _state.CurrentPlayer.PlayerId;
+
+                default:
+                    return false;
+            }
         }
 
         public ActionResult SelectSetupProvince(int provinceId)
@@ -60,14 +75,71 @@ namespace Core.Actions
                     break;
             }
 
+            AdvanceSetupStep();
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }
 
+        private void SyncInitialSetupState()
+        {
+            var order = BuildSetupOrder();
+            if (order.Count == 0)
+            {
+                CompleteSetup();
+                return;
+            }
+
+            _state.SetupCursor = 0;
+            ApplySetupStep(order, 0);
+        }
+
+        private void AdvanceSetupStep()
+        {
+            var order = BuildSetupOrder();
+            _state.SetupCursor++;
+            if (_state.SetupCursor >= order.Count)
+            {
+                CompleteSetup();
+                return;
+            }
+
+            ApplySetupStep(order, _state.SetupCursor);
+        }
+
+        private void ApplySetupStep(List<int> order, int cursor)
+        {
+            int playerIdx = order[cursor];
+            _state.CurrentPlayerIndex = playerIdx;
+            var faction = _state.Players[playerIdx].Faction;
+            _state.SetupPhase = faction switch
+            {
+                FactionType.Militants => SetupPhase.MilitantCapital,
+                FactionType.Zealots => SetupPhase.ZealotCapital,
+                FactionType.Guerrillas => SetupPhase.GuerrillaCell,
+                FactionType.Guilds => SetupPhase.GuildTrader,
+                _ => SetupPhase.Completed
+            };
+
+            if (_state.SetupPhase == SetupPhase.GuildTrader && !_guildPostsPrepared)
+            {
+                PrepareGuildTradingPosts();
+            }
+        }
+
+        private void CompleteSetup()
+        {
+            _state.SetupPhase = SetupPhase.Completed;
+            _state.TurnNumber = 1;
+            _state.CurrentPlayerIndex = 0;
+            _state.Players[_state.CurrentPlayerIndex] =
+                _state.CurrentPlayer with { ActionPoints = _state.Config.BaseActionPoints };
+        }
+
         private void ExecuteMilitantCapitalSelection(int capitalId)
         {
-            int militantId = FindPlayerId(FactionType.Militants);
-            _state.MilitantCapitalId = capitalId;
+            int militantId = _state.CurrentPlayer.PlayerId;
+            if (_state.MilitantCapitalId < 0) _state.MilitantCapitalId = capitalId;
+            _state.SetupCapitalIds.Add(capitalId);
 
             var capital = _state.Provinces[capitalId];
             var units = new List<UnitInstance>(capital.Units)
@@ -78,20 +150,14 @@ namespace Core.Actions
             };
 
             _state.SetProvince(capital.WithFort(true).WithOccupation(militantId, units));
-            ClaimNearestNeutralProvinces(
-                capitalId,
-                militantId,
-                ContinentalMapBuilder.StartingLandedProvincesPerFaction - 1,
-                preserveAtLeastOneNeutralEdge: true);
-
-            _state.SetupPhase = SetupPhase.ZealotCapital;
-            _state.CurrentPlayerIndex = IndexOfFaction(FactionType.Zealots);
+            ClaimStartingProvinces(capitalId, militantId);
         }
 
         private void ExecuteZealotCapitalSelection(int capitalId)
         {
-            int zealotId = FindPlayerId(FactionType.Zealots);
-            _state.ZealotCapitalId = capitalId;
+            int zealotId = _state.CurrentPlayer.PlayerId;
+            if (_state.ZealotCapitalId < 0) _state.ZealotCapitalId = capitalId;
+            _state.SetupCapitalIds.Add(capitalId);
 
             var capital = _state.Provinces[capitalId];
             var units = new List<UnitInstance>(capital.Units)
@@ -103,20 +169,27 @@ namespace Core.Actions
                 .WithChurch(zealotId)
                 .WithPresence(new ReligiousPresenceToken(zealotId))
                 .WithOccupation(zealotId, units));
+            ClaimStartingProvinces(capitalId, zealotId);
+        }
+
+        private void ClaimStartingProvinces(int capitalId, int ownerId)
+        {
+            int totalLanded = CountLandedPlayers();
+            int provincesPerLanded = totalLanded <= 2
+                ? ContinentalMapBuilder.StartingLandedProvincesPerFaction
+                : Math.Max(3, 18 / totalLanded);
+            int remainingLanded = CountRemainingLandedAfterCursor();
 
             ClaimNearestNeutralProvinces(
                 capitalId,
-                zealotId,
-                ContinentalMapBuilder.StartingLandedProvincesPerFaction - 1,
-                preserveAtLeastOneNeutralEdge: false);
-
-            _state.SetupPhase = SetupPhase.GuerrillaCell;
-            _state.CurrentPlayerIndex = IndexOfFaction(FactionType.Guerrillas);
+                ownerId,
+                provincesPerLanded - 1,
+                minNeutralEdgesToPreserve: remainingLanded);
         }
 
         private void ExecuteGuerrillaCellSelection(int provinceId)
         {
-            int guerrillaId = FindPlayerId(FactionType.Guerrillas);
+            int guerrillaId = _state.CurrentPlayer.PlayerId;
             var province = _state.Provinces[provinceId];
             var units = new List<UnitInstance>(province.Units)
             {
@@ -126,25 +199,54 @@ namespace Core.Actions
             _state.SetProvinceDirect(province
                 .WithRebellionCell(new RebellionCell(guerrillaId, false))
                 .WithUnits(units));
+        }
 
-            int guildsId = FindPlayerId(FactionType.Guilds);
-            if (_state.MilitantCapitalId >= 0)
+        private void PrepareGuildTradingPosts()
+        {
+            _guildPostsPrepared = true;
+
+            var guildPlayerIds = new List<int>();
+            for (int i = 0; i < _state.Players.Length; i++)
             {
-                _state.SetProvinceDirect(_state.Provinces[_state.MilitantCapitalId].WithTradingPost(guildsId));
+                if (_state.Players[i].Faction == FactionType.Guilds)
+                {
+                    guildPlayerIds.Add(_state.Players[i].PlayerId);
+                }
             }
 
-            if (_state.ZealotCapitalId >= 0)
+            if (guildPlayerIds.Count == 0) return;
+
+            var candidates = new List<int>();
+            foreach (int capId in _state.SetupCapitalIds)
             {
-                _state.SetProvinceDirect(_state.Provinces[_state.ZealotCapitalId].WithTradingPost(guildsId));
+                if (!_state.Provinces[capId].HasTradingPost) candidates.Add(capId);
             }
 
-            _state.SetupPhase = SetupPhase.GuildTrader;
-            _state.CurrentPlayerIndex = IndexOfFaction(FactionType.Guilds);
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                if (!_state.Provinces[i].HasTradingPost && !candidates.Contains(i))
+                {
+                    candidates.Add(i);
+                }
+            }
+
+            int cursor = 0;
+            for (int g = 0; g < guildPlayerIds.Count; g++)
+            {
+                int guildId = guildPlayerIds[g];
+                int placed = 0;
+                while (placed < _state.Config.StartingTradingPostCount && cursor < candidates.Count)
+                {
+                    int pid = candidates[cursor++];
+                    _state.SetProvinceDirect(_state.Provinces[pid].WithTradingPost(guildId));
+                    placed++;
+                }
+            }
         }
 
         private void ExecuteGuildTraderSelection(int provinceId)
         {
-            int guildsId = FindPlayerId(FactionType.Guilds);
+            int guildsId = _state.CurrentPlayer.PlayerId;
             var province = _state.Provinces[provinceId];
             var units = new List<UnitInstance>(province.Units)
             {
@@ -152,24 +254,94 @@ namespace Core.Actions
             };
 
             _state.SetProvinceDirect(province.WithUnits(units));
+        }
 
-            _state.SetupPhase = SetupPhase.Completed;
-            _state.TurnNumber = 1;
-            _state.CurrentPlayerIndex = IndexOfFaction(FactionType.Militants);
-            _state.Players[_state.CurrentPlayerIndex] =
-                _state.CurrentPlayer with { ActionPoints = PlayerProfile.BaseActionPoints };
+        private List<int> BuildSetupOrder()
+        {
+            var order = new List<int>(_state.Players.Length);
+            FactionType[] phases =
+            {
+                FactionType.Militants,
+                FactionType.Zealots,
+                FactionType.Guerrillas,
+                FactionType.Guilds
+            };
+
+            for (int f = 0; f < phases.Length; f++)
+            {
+                for (int i = 0; i < _state.Players.Length; i++)
+                {
+                    if (_state.Players[i].Faction == phases[f])
+                    {
+                        order.Add(i);
+                    }
+                }
+            }
+
+            return order;
+        }
+
+        private int CountLandedPlayers()
+        {
+            int count = 0;
+            for (int i = 0; i < _state.Players.Length; i++)
+            {
+                var f = _state.Players[i].Faction;
+                if (f == FactionType.Militants || f == FactionType.Zealots) count++;
+            }
+
+            return count;
+        }
+
+        private int CountRemainingLandedAfterCursor()
+        {
+            var order = BuildSetupOrder();
+            int remaining = 0;
+            for (int i = _state.SetupCursor + 1; i < order.Count; i++)
+            {
+                var f = _state.Players[order[i]].Faction;
+                if (f == FactionType.Militants || f == FactionType.Zealots) remaining++;
+            }
+
+            return remaining;
+        }
+
+        private bool HasAnyNeutralEdgeProvince()
+        {
+            foreach (int edgeId in _state.EdgeProvinceIds)
+            {
+                if (_state.Provinces[edgeId].OwnerId == ProvinceState.NeutralOwner) return true;
+            }
+
+            return false;
+        }
+
+        private bool HasAvailableLandedNonCapitalProvince()
+        {
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                var p = _state.Provinces[i];
+                if (p.OwnerId != ProvinceState.NeutralOwner
+                    && !_state.SetupCapitalIds.Contains(i)
+                    && p.RebellionCell == null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void ClaimNearestNeutralProvinces(
             int startId,
             int ownerId,
             int targetCount,
-            bool preserveAtLeastOneNeutralEdge)
+            int minNeutralEdgesToPreserve)
         {
             if (targetCount <= 0) return;
 
             int neutralEdgeRemaining = 0;
-            if (preserveAtLeastOneNeutralEdge)
+            if (minNeutralEdgesToPreserve > 0)
             {
                 foreach (int edgeId in _state.EdgeProvinceIds)
                 {
@@ -202,15 +374,15 @@ namespace Core.Actions
                     var candidate = _state.Provinces[next];
                     if (candidate.OwnerId != ProvinceState.NeutralOwner) continue;
 
-                    if (preserveAtLeastOneNeutralEdge
+                    if (minNeutralEdgesToPreserve > 0
                         && _state.EdgeProvinceIds.Contains(next)
-                        && neutralEdgeRemaining <= 1)
+                        && neutralEdgeRemaining <= minNeutralEdgesToPreserve)
                     {
                         deferredEdges.Add(next);
                         continue;
                     }
 
-                    if (preserveAtLeastOneNeutralEdge && _state.EdgeProvinceIds.Contains(next))
+                    if (_state.EdgeProvinceIds.Contains(next))
                     {
                         neutralEdgeRemaining--;
                     }
@@ -227,22 +399,6 @@ namespace Core.Actions
                 _state.SetProvinceDirect(candidate.WithOccupation(ownerId, candidate.Units));
                 claimed++;
             }
-        }
-
-        private int FindPlayerId(FactionType faction)
-        {
-            int idx = IndexOfFaction(faction);
-            return idx >= 0 ? _state.Players[idx].PlayerId : -1;
-        }
-
-        private int IndexOfFaction(FactionType faction)
-        {
-            for (int i = 0; i < _state.Players.Length; i++)
-            {
-                if (_state.Players[i].Faction == faction) return i;
-            }
-
-            return 0;
         }
     }
 }

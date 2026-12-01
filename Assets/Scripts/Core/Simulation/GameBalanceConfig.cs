@@ -31,7 +31,41 @@
         public int DefendRebellionVp { get; init; } = 2;
 
         public int VictoryPointsThreshold { get; init; } = 50;
+        public int BaseActionPoints { get; init; } = 4;
         public int CrisisProvinceThreshold { get; init; } = 3;
         public int AscensionProvinceThreshold { get; init; } = 5;
+
+        public GameBalanceConfig WithSpeed(int baseActionPoints, int victoryPointsThreshold) => new()
+        {
+            StartingGold = StartingGold,
+            UnitCost = UnitCost,
+            GuildUnitCost = GuildUnitCost,
+            MissionaryCost = MissionaryCost,
+            TraderCost = TraderCost,
+            ChurchCost = ChurchCost,
+            ChurchTithe = ChurchTithe,
+            RebellionCellCost = RebellionCellCost,
+            ConversionLimit = ConversionLimit,
+            VictoryPointsPerProvince = VictoryPointsPerProvince,
+            TradingPostCost = TradingPostCost,
+            StartingTradingPostCount = StartingTradingPostCount,
+            CaravanBaseGainPerProvince = CaravanBaseGainPerProvince,
+            CaravanTransitToll = CaravanTransitToll,
+            CaravanMinTraversedForVp = CaravanMinTraversedForVp,
+            HostileBuyoutBaseCost = HostileBuyoutBaseCost,
+            HostileBuyoutUnitPremium = HostileBuyoutUnitPremium,
+            HostileBuyoutBuildingPremium = HostileBuyoutBuildingPremium,
+            DefaultLevyPrice = DefaultLevyPrice,
+            LevyDurationTurns = LevyDurationTurns,
+            FortCost = FortCost,
+            BuildFortVp = BuildFortVp,
+            CaptureOrCrushRebellionVp = CaptureOrCrushRebellionVp,
+            BuildChurchVp = BuildChurchVp,
+            DefendRebellionVp = DefendRebellionVp,
+            VictoryPointsThreshold = victoryPointsThreshold,
+            BaseActionPoints = baseActionPoints,
+            CrisisProvinceThreshold = CrisisProvinceThreshold,
+            AscensionProvinceThreshold = AscensionProvinceThreshold
+        };
     }
 }

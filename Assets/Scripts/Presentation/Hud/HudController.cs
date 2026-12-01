@@ -176,7 +176,7 @@ namespace Presentation.Hud
             var player = _session.CurrentPlayer;
             _playerLabel.text = HudText.Player(player);
             _playerFlag.style.unityBackgroundImageTintColor = PlayerPalette.ForPlayerId(player.PlayerId);
-            _apLabel.text = HudText.ActionPoints(player.ActionPoints, PlayerProfile.BaseActionPoints);
+            _apLabel.text = HudText.ActionPoints(player.ActionPoints, _session.Config.BaseActionPoints);
             _goldLabel.text = HudText.Gold(player.Gold);
             _vpLabel.text = HudText.VictoryPoints(player.VictoryPoints, _session.Config);
             _turnLabel.text = HudText.Turn(_session.TurnNumber);
@@ -813,7 +813,7 @@ namespace Presentation.Hud
 
             if (!_session.IsSetupComplete)
             {
-                _statusLabel.text = HudText.SetupHint(_session.SetupPhase);
+                _statusLabel.text = HudText.SetupHint(_session.SetupPhase, _session.CurrentPlayer);
                 return;
             }
 

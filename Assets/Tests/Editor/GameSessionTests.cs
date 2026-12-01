@@ -919,6 +919,34 @@ namespace Tests.Editor
         }
 
         [Test]
+        public void DivineConversion_DefenderRollsHigher_ConverterTakesHigherRoll()
+        {
+            var session = CreateZealotSession(defenderUnits: 3);
+            session.BuyMissionary(AttackerHome);
+            int missionaryId = session.Provinces[AttackerHome].Units[1].Id;
+            Move(session, AttackerHome, DefenderHome, missionaryId);
+            session.EndTurn();
+            session.EndTurn();
+
+            // Zealot rolls 1, Defender rolls 6 -> Zealot takes 6, Defender takes 1 (diff = 5, capped at 2)
+            _dice.AttackerRoll = (1, 0, 0);
+            _dice.DefenderRoll = (2, 2, 2);
+
+            ConversionReport captured = null;
+            session.ConversionResolved += r => captured = r;
+
+            Assert.AreEqual(ActionResult.Ok, session.DivineConversion(DefenderHome, missionaryCount: 1));
+            Assert.IsNotNull(captured);
+            Assert.AreEqual(1, captured.ZealotRawSum);
+            Assert.AreEqual(6, captured.DefenderRawSum);
+            Assert.AreEqual(6, captured.ZealotAssignedRoll);
+            Assert.AreEqual(1, captured.DefenderAssignedRoll);
+            Assert.AreEqual(2, captured.ConvertedCount);
+            Assert.AreEqual(2, session.GetUnitsForPlayer(DefenderHome, Attacker, UnitType.RegularMilitary).Count);
+            Assert.AreEqual(1, session.GetUnitsForPlayer(DefenderHome, Defender, UnitType.RegularMilitary).Count);
+        }
+
+        [Test]
         public void ChurchTithe_NonZealotUnitsPayChurchOwnerDuringUpkeep()
         {
             var session = CreateZealotSession(defenderUnits: 3, defenderChurchOwner: Attacker);

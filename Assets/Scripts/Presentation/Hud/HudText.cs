@@ -245,14 +245,22 @@ namespace Presentation.Hud
             _ => result.ToString()
         };
 
-        public static string SetupHint(SetupPhase phase) => phase switch
+        public static string SetupHint(SetupPhase phase, PlayerProfile player = null)
         {
-            SetupPhase.MilitantCapital => "Setup (1/4) — Militants: Click a highlighted edge province for your capital.",
-            SetupPhase.ZealotCapital => "Setup (2/4) — Zealots: Click a highlighted neutral edge province for your capital.",
-            SetupPhase.GuerrillaCell => "Setup (3/4) — Guerrillas: Click a highlighted non-neutral, non-capital province for your cell.",
-            SetupPhase.GuildTrader => "Setup (4/4) — Guilds: Click a highlighted Trading Post to place your Trader.",
-            _ => string.Empty
-        };
+            string who = player != null ? $"P{player.PlayerId} {Faction(player.Faction)}" : string.Empty;
+            return phase switch
+            {
+                SetupPhase.MilitantCapital =>
+                    $"Setup ({who}) — Click a highlighted edge province for your capital.",
+                SetupPhase.ZealotCapital =>
+                    $"Setup ({who}) — Click a highlighted neutral edge province for your capital.",
+                SetupPhase.GuerrillaCell =>
+                    $"Setup ({who}) — Click a highlighted province for your undercover cell.",
+                SetupPhase.GuildTrader =>
+                    $"Setup ({who}) — Click one of your highlighted Trading Posts to place your Trader.",
+                _ => string.Empty
+            };
+        }
 
         public static string Hint(
             bool hasSelection,
@@ -439,10 +447,10 @@ namespace Presentation.Hud
 
         public static string ConversionSummary(ConversionReport report)
         {
-            int diff = Math.Max(0, report.ZealotRawSum - report.DefenderRawSum);
+            int diff = Math.Max(0, report.ZealotAssignedRoll - report.DefenderAssignedRoll);
             int cap = report.MissionariesExpended + 1;
             return
-                $"Zealots roll {report.ZealotRawSum} vs Defenders {report.DefenderRawSum} (difference: {diff}, cap: {cap}).\n" +
+                $"Zealots take the higher roll ({report.ZealotAssignedRoll}) vs Defenders ({report.DefenderAssignedRoll}) (difference: {diff}, cap: {cap}).\n" +
                 $"{report.MissionariesExpended} Missionary(s) expended; {report.ConvertedCount} enemy military unit(s) converted.";
         }
     }

@@ -71,7 +71,7 @@ namespace Core.Actions
                 }
 
                 _state.Players[_state.CurrentPlayerIndex] =
-                    _state.CurrentPlayer with { ActionPoints = PlayerProfile.BaseActionPoints };
+                    _state.CurrentPlayer with { ActionPoints = _state.Config.BaseActionPoints };
             }
 
             _state.NotifyStateChanged();

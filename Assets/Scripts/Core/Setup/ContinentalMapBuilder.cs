@@ -22,14 +22,23 @@ namespace Core.Setup
 
         public static PlayerProfile[] CreatePlayers(GameBalanceConfig config = null)
         {
+            return CreatePlayers(
+                new[] { FactionType.Militants, FactionType.Zealots, FactionType.Guerrillas, FactionType.Guilds },
+                config);
+        }
+
+        public static PlayerProfile[] CreatePlayers(
+            IReadOnlyList<FactionType> factions,
+            GameBalanceConfig config = null)
+        {
             var cfg = config ?? GameBalanceConfig.Default;
-            return new[]
+            var players = new PlayerProfile[factions.Count];
+            for (int i = 0; i < factions.Count; i++)
             {
-                CreatePlayer(MilitantsPlayerId, FactionType.Militants, cfg.StartingGold),
-                CreatePlayer(ZealotsPlayerId, FactionType.Zealots, cfg.StartingGold),
-                CreatePlayer(GuerrillasPlayerId, FactionType.Guerrillas, cfg.StartingGold),
-                CreatePlayer(GuildsPlayerId, FactionType.Guilds, cfg.StartingGold)
-            };
+                players[i] = CreatePlayer(i + 1, factions[i], cfg.StartingGold, cfg.BaseActionPoints);
+            }
+
+            return players;
         }
 
         public static GeneratedMap GenerateRandomMap21(Random rng = null) =>
@@ -92,8 +101,12 @@ namespace Core.Setup
             return provinces;
         }
 
-        private static PlayerProfile CreatePlayer(int playerId, FactionType faction, int startingGold) =>
-            new(playerId, faction, startingGold, 0, new List<UnitInstance>());
+        private static PlayerProfile CreatePlayer(
+            int playerId,
+            FactionType faction,
+            int startingGold,
+            int actionPoints = PlayerProfile.BaseActionPoints) =>
+            new(playerId, faction, startingGold, 0, new List<UnitInstance>(), actionPoints);
 
         private static FactionType FactionOf(IReadOnlyList<PlayerProfile> players, int playerId)
         {
