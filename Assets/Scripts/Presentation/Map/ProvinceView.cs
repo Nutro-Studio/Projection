@@ -83,6 +83,7 @@ namespace Presentation.Map
         private int _activeGroupCount;
 
         private SpriteRenderer _renderer;
+        private SpriteRenderer _settlementRenderer;
         private Vector3 _baseScale;
         private Color _ownerColor;
         private bool _isMoveTarget;
@@ -134,6 +135,18 @@ namespace Presentation.Map
                 mask.sprite = _circleFillSprite;
                 _terrain.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
                 _terrain.transform.localScale = Vector3.one * 1.05f;
+            }
+
+            if (_settlementRenderer == null)
+            {
+                var settlementGo = new GameObject("Settlement");
+                settlementGo.transform.SetParent(transform, false);
+                settlementGo.transform.localPosition = Vector3.zero;
+                settlementGo.transform.localScale = Vector3.one;
+                _settlementRenderer = settlementGo.AddComponent<SpriteRenderer>();
+                _settlementRenderer.sortingOrder = 2;
+                _settlementRenderer.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+                _settlementRenderer.enabled = false;
             }
 
             if (TryGetComponent<PolygonCollider2D>(out var polyCollider))
@@ -230,6 +243,14 @@ namespace Presentation.Map
 
             _terrain.sprite = terrain;
             _terrain.enabled = terrain != null;
+        }
+
+        public void SetSettlement(Sprite settlement)
+        {
+            if (_settlementRenderer == null) return;
+
+            _settlementRenderer.sprite = settlement;
+            _settlementRenderer.enabled = settlement != null;
         }
 
         public ProvinceSeed ToSeed() =>

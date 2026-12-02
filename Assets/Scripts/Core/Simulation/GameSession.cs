@@ -108,6 +108,7 @@ namespace Core.Simulation
         // Pre-Game Setup
         public bool IsValidSetupTarget(int provinceId) => _setup.IsValidSetupTarget(provinceId);
         public ActionResult SelectSetupProvince(int provinceId) => _setup.SelectSetupProvince(provinceId);
+        public bool IsSetupCapital(int provinceId) => _state.SetupCapitalIds.Contains(provinceId);
 
         // Queries
         public PlayerProfile GetPlayer(int playerId) => _state.GetPlayer(playerId);
