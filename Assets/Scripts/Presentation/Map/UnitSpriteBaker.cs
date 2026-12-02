@@ -9,8 +9,10 @@ namespace Presentation.Map
     /// </summary>
     public static class UnitSpriteBaker
     {
-        private const int TextureSize = 96;
-        private const float PixelsPerUnit = 42f;
+        private const int DesignSize = 96;
+        private const float RenderScale = 2f;
+        private const int TextureSize = 192;
+        private const float PixelsPerUnit = 84f;
         private const float CosIso = 0.8944f;
         private const float SinIso = 0.4472f;
 
@@ -19,7 +21,7 @@ namespace Presentation.Map
         public static Sprite Bake(UnitType unitType, Color ownerColor)
         {
             var pixels = new Color32[TextureSize * TextureSize];
-            float cx = TextureSize * 0.5f;
+            float cx = DesignSize * 0.5f;
             float baseY = 18f;
 
             // Player-colored pseudo-isometric plinth base so ownership is immediately readable
@@ -221,6 +223,9 @@ namespace Presentation.Map
 
         private static void FillTriangle(Color32[] pixels, Vector2 a, Vector2 b, Vector2 c, Color col)
         {
+            a *= RenderScale;
+            b *= RenderScale;
+            c *= RenderScale;
             int minX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))));
             int maxX = Mathf.Min(TextureSize - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))));
             int minY = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))));
@@ -249,6 +254,8 @@ namespace Presentation.Map
 
         private static void DrawLine(Color32[] pixels, Vector2 a, Vector2 b, Color col)
         {
+            a *= RenderScale;
+            b *= RenderScale;
             float dist = Vector2.Distance(a, b);
             int steps = Mathf.Max(1, Mathf.CeilToInt(dist * 1.5f));
             for (int i = 0; i <= steps; i++)
@@ -265,6 +272,9 @@ namespace Presentation.Map
 
         private static void DrawThickLine(Color32[] pixels, Vector2 a, Vector2 b, Color col, float radius)
         {
+            a *= RenderScale;
+            b *= RenderScale;
+            radius *= RenderScale;
             float dist = Vector2.Distance(a, b);
             int steps = Mathf.Max(1, Mathf.CeilToInt(dist * 2f));
             int rInt = Mathf.CeilToInt(radius);

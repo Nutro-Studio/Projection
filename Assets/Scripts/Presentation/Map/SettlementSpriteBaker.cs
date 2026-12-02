@@ -18,8 +18,10 @@ namespace Presentation.Map
     /// </summary>
     public static class SettlementSpriteBaker
     {
-        private const int TextureSize = 192;
-        private const float PixelsPerUnit = 192f;
+        private const int DesignSize = 192;
+        private const float RenderScale = 2f;
+        private const int TextureSize = 384;
+        private const float PixelsPerUnit = 384f;
         private const float CosIso = 0.8944f;
         private const float SinIso = 0.4472f;
 
@@ -155,8 +157,8 @@ namespace Presentation.Map
             }
 
             var list = new List<Cuboid>(count + 3);
-            float centerX = TextureSize * 0.5f;
-            float centerY = TextureSize * 0.43f;
+            float centerX = DesignSize * 0.5f;
+            float centerY = DesignSize * 0.43f;
 
             // Place faction landmarks first so they are prominent and never crowded out
             if (hasFort)
@@ -565,6 +567,9 @@ namespace Presentation.Map
 
         private static void FillTriangle(Color32[] pixels, Vector2 a, Vector2 b, Vector2 c, Color col)
         {
+            a *= RenderScale;
+            b *= RenderScale;
+            c *= RenderScale;
             int minX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))));
             int maxX = Mathf.Min(TextureSize - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))));
             int minY = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))));
@@ -593,6 +598,8 @@ namespace Presentation.Map
 
         private static void DrawLine(Color32[] pixels, Vector2 a, Vector2 b, Color col)
         {
+            a *= RenderScale;
+            b *= RenderScale;
             float dist = Vector2.Distance(a, b);
             int steps = Mathf.Max(1, Mathf.CeilToInt(dist * 1.5f));
             for (int i = 0; i <= steps; i++)

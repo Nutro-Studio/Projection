@@ -139,7 +139,7 @@ Shader "Projection/PassableTerrainBlend"
 
                     float2 delta = warpedXY - _ProvincePositions[i].xy;
                     float dist = length(delta);
-                    float perProvinceWave = BorderFbm(warpedXY * 0.85 + float2(i * 3.1, i * 1.7)) * _NoiseStrength;
+                    float perProvinceWave = (ValueNoise(warpedXY * 0.85 + float2(i * 3.1, i * 1.7)) - 0.5) * _NoiseStrength;
                     float shifted = max(0.0, dist - _CoreRadius + (borderNoise * 0.55 + perProvinceWave * 0.65));
                     float w = exp(-(shifted * shifted) / falloff);
                     weights[i] = w;

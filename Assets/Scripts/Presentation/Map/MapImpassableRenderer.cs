@@ -52,7 +52,7 @@ namespace Presentation.Map
         private Texture2DArray _terrainTexArray;
 
         private const int SdfResolution = 256;
-        private const int BakedLayerResolution = 2048;
+        private const int BakedLayerResolution = 4096;
         private readonly List<(IReadOnlyList<int> FaceProvinceIds, float[] Sdf)> _lakeSdfs = new();
         private float[] _outerSdf;
         private Vector4 _sdfBounds;
@@ -409,7 +409,8 @@ namespace Presentation.Map
 
                 bakeMat.SetVectorArray("_ProvincePositions", posArray);
 
-                _bakedPassableRT = new RenderTexture(BakedLayerResolution, BakedLayerResolution, 0, RenderTextureFormat.ARGB32)
+                int rtSize = Mathf.Min(BakedLayerResolution, SystemInfo.maxTextureSize);
+                _bakedPassableRT = new RenderTexture(rtSize, rtSize, 0, RenderTextureFormat.ARGB32)
                 {
                     wrapMode = TextureWrapMode.Clamp,
                     filterMode = FilterMode.Bilinear
@@ -1424,7 +1425,8 @@ namespace Presentation.Map
             _borderBakeMaterial.SetVectorArray("_PlayerBorderColors", borderColors);
             _borderBakeMaterial.SetVectorArray("_PlayerFillColors", fillColors);
 
-            _bakedBordersRT = new RenderTexture(BakedLayerResolution, BakedLayerResolution, 0, RenderTextureFormat.ARGB32)
+            int rtSize = Mathf.Min(BakedLayerResolution, SystemInfo.maxTextureSize);
+            _bakedBordersRT = new RenderTexture(rtSize, rtSize, 0, RenderTextureFormat.ARGB32)
             {
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
