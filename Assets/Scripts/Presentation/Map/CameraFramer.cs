@@ -18,7 +18,7 @@ namespace Presentation.Map
 
         [Tooltip("Share of the screen width on the left kept free for the province panel.")]
         [Range(0f, 0.5f)]
-        [SerializeField] private float _leftPanelShare = 0.24f;
+        [SerializeField] private float _leftPanelShare = 0.12f;
 
         private Camera _camera;
         private Func<Vector2, bool> _isPointerOverUi;

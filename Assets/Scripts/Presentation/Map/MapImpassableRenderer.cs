@@ -26,7 +26,7 @@ namespace Presentation.Map
         [SerializeField] private float _outerIndentAmplitude = 0.55f;
         [SerializeField] private int _interiorBezierSamples = 10;
         [SerializeField] private int _outerSmoothingIterations = 2;
-        [SerializeField] private float _outerExtent = 140f;
+        [SerializeField] private float _outerExtent = 320f;
         [SerializeField] private float _textureScale = 0.15f;
         [SerializeField] private float _passableTextureScale = 0.22f;
         [SerializeField] private float _provinceCoreRadius = 2.2f;
