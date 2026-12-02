@@ -30,8 +30,9 @@ namespace Presentation.Map
         private static readonly Color OpenRebellionTint = new(1f, 0.45f, 0.2f, 1f);
 
         // Distance between unit chips, in province-local units.
-        private const float ChipSpacing = 0.24f;
-        private const float ChipHitRadiusLocal = 0.13f;
+        private const float ChipSpacing = 0.30f;
+        private const float ChipHitRadiusLocal = 0.17f;
+        private const float ChipScale = 1.25f;
 
         /// <summary>
         /// One owner + unit type group: a ring in the owner's colour, a white type icon and the unit count.
@@ -81,6 +82,7 @@ namespace Presentation.Map
         private UnitType[] _groupTypes;
         private int[] _groupCounts;
         private int _activeGroupCount;
+        private readonly System.Collections.Generic.Dictionary<(UnitType, int), Sprite> _unitSpriteCache = new();
 
         private SpriteRenderer _renderer;
         private SpriteRenderer _settlementRenderer;
@@ -391,8 +393,9 @@ namespace Presentation.Map
 
                 var position = chip.Root.localPosition;
                 chip.Root.localPosition = new Vector3(firstX + i * ChipSpacing, position.y, position.z);
+                chip.Root.localScale = Vector3.one * ChipScale;
                 chip.Ring.color = PlayerPalette.ForPlayerId(_groupOwners[i]);
-                chip.Icon.sprite = IconFor(_groupTypes[i]);
+                chip.Icon.sprite = GetOrBakeUnitSprite(_groupTypes[i], _groupOwners[i]);
                 chip.Count.text = _groupCounts[i].ToString();
             }
         }
@@ -428,6 +431,32 @@ namespace Presentation.Map
             ownerPlayerId = _groupOwners[bestIndex];
             unitType = _groupTypes[bestIndex];
             return true;
+        }
+
+        private Sprite GetOrBakeUnitSprite(UnitType type, int ownerPlayerId)
+        {
+            var key = (type, ownerPlayerId);
+            if (_unitSpriteCache.TryGetValue(key, out var cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Color ownerColor = PlayerPalette.ForPlayerId(ownerPlayerId);
+            Sprite baked = UnitSpriteBaker.Bake(type, ownerColor);
+            _unitSpriteCache[key] = baked;
+            return baked;
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var sprite in _unitSpriteCache.Values)
+            {
+                if (sprite == null) continue;
+                if (sprite.texture != null) Destroy(sprite.texture);
+                Destroy(sprite);
+            }
+
+            _unitSpriteCache.Clear();
         }
 
         private Sprite IconFor(UnitType type) => type switch

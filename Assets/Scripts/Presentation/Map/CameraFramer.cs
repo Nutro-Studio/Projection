@@ -13,7 +13,7 @@ namespace Presentation.Map
         [SerializeField] private float _zoomSpeed = 3.5f;
         [SerializeField] private float _keyZoomSpeed = 25f;
         [SerializeField] private float _panSpeed = 1.2f;
-        [SerializeField] private float _minOrthoSize = 12f;
+        [SerializeField] private float _minOrthoSize = 6f;
         [SerializeField] private float _maxOrthoSize = 60f;
 
         [Tooltip("Share of the screen width on the left kept free for the province panel.")]
