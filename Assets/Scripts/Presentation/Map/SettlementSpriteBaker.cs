@@ -14,12 +14,22 @@ namespace Presentation.Map
 
     /// <summary>
     /// Pre-bakes pseudo-isometric gatherings of cuboids of varying heights
-    /// to represent villages, towns, and capital cities on province nodes.
+    /// to represent villages, towns, capital cities, and faction landmarks (forts, churches, trading posts).
     /// </summary>
     public static class SettlementSpriteBaker
     {
         private const int TextureSize = 192;
         private const float PixelsPerUnit = 192f;
+        private const float CosIso = 0.8944f;
+        private const float SinIso = 0.4472f;
+
+        private enum CuboidKind
+        {
+            Generic = 0,
+            Fort = 1,
+            Church = 2,
+            TradingPost = 3
+        }
 
         private struct Cuboid
         {
@@ -31,14 +41,23 @@ namespace Presentation.Map
             public Color RoofColor;
             public Color LeftColor;
             public Color RightColor;
+            public CuboidKind Kind;
         }
 
-        public static Sprite Bake(SettlementTier tier, int seed)
+        public static Sprite Bake(
+            SettlementTier tier,
+            int seed,
+            bool hasFort = false,
+            bool hasChurch = false,
+            bool hasTradingPost = false)
         {
-            if (tier == SettlementTier.None) return null;
+            if (tier == SettlementTier.None && !hasFort && !hasChurch && !hasTradingPost)
+            {
+                return null;
+            }
 
             var rng = new System.Random(seed);
-            var cuboids = GenerateCuboids(tier, rng);
+            var cuboids = GenerateCuboids(tier, hasFort, hasChurch, hasTradingPost, rng);
 
             // Painter's algorithm: back (higher Y) to front (lower Y)
             cuboids.Sort((a, b) => b.CenterY.CompareTo(a.CenterY));
@@ -51,10 +70,10 @@ namespace Presentation.Map
                 DrawGroundShadow(pixels, cuboids[i]);
             }
 
-            // Rasterize cuboids back-to-front
+            // Rasterize cuboids and landmark details back-to-front
             for (int i = 0; i < cuboids.Count; i++)
             {
-                DrawIsometricCuboid(pixels, cuboids[i]);
+                DrawCuboidAndDetails(pixels, cuboids[i]);
             }
 
             var tex = new Texture2D(TextureSize, TextureSize, TextureFormat.RGBA32, false)
@@ -72,7 +91,12 @@ namespace Presentation.Map
                 PixelsPerUnit);
         }
 
-        private static List<Cuboid> GenerateCuboids(SettlementTier tier, System.Random rng)
+        private static List<Cuboid> GenerateCuboids(
+            SettlementTier tier,
+            bool hasFort,
+            bool hasChurch,
+            bool hasTradingPost,
+            System.Random rng)
         {
             int count;
             float spreadRadius;
@@ -106,7 +130,7 @@ namespace Presentation.Map
                     footprintSepScale = 1.25f;
                     radialPow = 0.55f;
                     break;
-                default: // Village
+                case SettlementTier.Village:
                     count = rng.Next(4, 7);
                     spreadRadius = 44f;
                     minW = 5.5f;
@@ -117,16 +141,46 @@ namespace Presentation.Map
                     footprintSepScale = 1.35f;
                     radialPow = 0.50f;
                     break;
+                default: // Neutral province with only faction buildings
+                    count = 0;
+                    spreadRadius = 32f;
+                    minW = 6f;
+                    maxW = 9f;
+                    minH = 10f;
+                    maxH = 16f;
+                    minGap = 8.0f;
+                    footprintSepScale = 1.25f;
+                    radialPow = 0.50f;
+                    break;
             }
 
-            var list = new List<Cuboid>(count);
+            var list = new List<Cuboid>(count + 3);
             float centerX = TextureSize * 0.5f;
-            float centerY = TextureSize * 0.43f; // Slightly below center so tall roofs stay centered
+            float centerY = TextureSize * 0.43f;
 
-            // City gets a prominent central keep/citadel
-            if (tier == SettlementTier.City)
+            // Place faction landmarks first so they are prominent and never crowded out
+            if (hasFort)
             {
-                list.Add(CreateCuboid(
+                Vector2 pos = FindLandmarkPosition(list, centerX, centerY, 0f, 16f, 12f, 6f, rng);
+                list.Add(CreateLandmarkCuboid(pos.x, pos.y, CuboidKind.Fort));
+            }
+
+            if (hasChurch)
+            {
+                Vector2 pos = FindLandmarkPosition(list, centerX, centerY, 2.2f, 20f, 10f, 6f, rng);
+                list.Add(CreateLandmarkCuboid(pos.x, pos.y, CuboidKind.Church));
+            }
+
+            if (hasTradingPost)
+            {
+                Vector2 pos = FindLandmarkPosition(list, centerX, centerY, 4.4f, 22f, 11f, 6f, rng);
+                list.Add(CreateLandmarkCuboid(pos.x, pos.y, CuboidKind.TradingPost));
+            }
+
+            // City gets a generic central keep only if it doesn't already have a Fort or Church
+            if (tier == SettlementTier.City && !hasFort && !hasChurch)
+            {
+                list.Add(CreateGenericCuboid(
                     centerX + NextRange(rng, -4f, 4f),
                     centerY + NextRange(rng, -2f, 4f),
                     NextRange(rng, 11f, 14f),
@@ -137,47 +191,136 @@ namespace Presentation.Map
                     rng));
             }
 
+            int targetTotal = count + (tier == SettlementTier.None ? list.Count : 0);
             int attempts = 0;
-            while (list.Count < count && attempts < count * 24)
+            while (list.Count < targetTotal && attempts < count * 24)
             {
                 attempts++;
                 float angle = NextRange(rng, 0f, Mathf.PI * 2f);
                 float distFactor = Mathf.Pow(NextRange(rng, 0f, 1f), radialPow);
                 float r = distFactor * spreadRadius;
                 float cx = centerX + Mathf.Cos(angle) * r;
-                float cy = centerY + Mathf.Sin(angle) * r * 0.68f; // Squashed vertically for iso ground plane
+                float cy = centerY + Mathf.Sin(angle) * r * 0.68f;
 
                 float w = NextRange(rng, minW, maxW);
                 float d = NextRange(rng, minW * 0.85f, maxW * 0.95f);
 
-                // Taller buildings cluster nearer the center
                 float heightBias = 1f - distFactor * 0.55f;
                 float h = Mathf.Lerp(minH, maxH, NextRange(rng, 0f, 1f) * heightBias + NextRange(rng, 0f, 0.25f));
                 h = Mathf.Clamp(h, minH, maxH);
 
-                // Enforce minimum ground-plane distance (un-squashing Y so iso depth spacing matches horizontal)
-                bool tooClose = false;
-                for (int j = 0; j < list.Count; j++)
-                {
-                    float dx = list[j].CenterX - cx;
-                    float dy = (list[j].CenterY - cy) / 0.68f;
-                    float minSep = (list[j].HalfW + w) * footprintSepScale + minGap;
-                    if (dx * dx + dy * dy < minSep * minSep)
-                    {
-                        tooClose = true;
-                        break;
-                    }
-                }
+                if (IsTooClose(list, cx, cy, w, footprintSepScale, minGap)) continue;
 
-                if (tooClose) continue;
-
-                list.Add(CreateCuboid(cx, cy, w, d, h, tier, isKeep: false, rng));
+                list.Add(CreateGenericCuboid(cx, cy, w, d, h, tier, isKeep: false, rng));
             }
 
             return list;
         }
 
-        private static Cuboid CreateCuboid(
+        private static Vector2 FindLandmarkPosition(
+            List<Cuboid> existing,
+            float centerX,
+            float centerY,
+            float preferredAngle,
+            float preferredRadius,
+            float halfW,
+            float minGap,
+            System.Random rng)
+        {
+            if (existing.Count == 0)
+            {
+                return new Vector2(
+                    centerX + NextRange(rng, -6f, 6f),
+                    centerY + NextRange(rng, -4f, 4f));
+            }
+
+            for (int i = 0; i < 32; i++)
+            {
+                float angle = preferredAngle + i * 0.65f + NextRange(rng, -0.2f, 0.2f);
+                float r = preferredRadius + (i / 6) * 6f;
+                float cx = centerX + Mathf.Cos(angle) * r;
+                float cy = centerY + Mathf.Sin(angle) * r * 0.68f;
+
+                if (!IsTooClose(existing, cx, cy, halfW, 1.2f, minGap))
+                {
+                    return new Vector2(cx, cy);
+                }
+            }
+
+            return new Vector2(
+                centerX + Mathf.Cos(preferredAngle) * preferredRadius,
+                centerY + Mathf.Sin(preferredAngle) * preferredRadius * 0.68f);
+        }
+
+        private static bool IsTooClose(
+            List<Cuboid> existing,
+            float cx,
+            float cy,
+            float halfW,
+            float footprintSepScale,
+            float minGap)
+        {
+            for (int j = 0; j < existing.Count; j++)
+            {
+                float dx = existing[j].CenterX - cx;
+                float dy = (existing[j].CenterY - cy) / 0.68f;
+                float minSep = (existing[j].HalfW + halfW) * footprintSepScale + minGap;
+                if (dx * dx + dy * dy < minSep * minSep)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static Cuboid CreateLandmarkCuboid(float cx, float cy, CuboidKind kind)
+        {
+            switch (kind)
+            {
+                case CuboidKind.Fort:
+                    return new Cuboid
+                    {
+                        CenterX = cx,
+                        CenterY = cy,
+                        HalfW = 13.5f,
+                        HalfD = 13.5f,
+                        Height = 24f,
+                        RoofColor = new Color(0.45f, 0.48f, 0.54f, 1f),  // Stone battlement deck
+                        LeftColor = new Color(0.60f, 0.63f, 0.68f, 1f),  // Lit castle stone
+                        RightColor = new Color(0.38f, 0.41f, 0.47f, 1f), // Shaded castle stone
+                        Kind = CuboidKind.Fort
+                    };
+                case CuboidKind.Church:
+                    return new Cuboid
+                    {
+                        CenterX = cx,
+                        CenterY = cy,
+                        HalfW = 10.5f,
+                        HalfD = 13.5f,
+                        Height = 22f,
+                        RoofColor = new Color(0.24f, 0.37f, 0.62f, 1f),  // Royal-blue slate nave roof
+                        LeftColor = new Color(0.92f, 0.89f, 0.82f, 1f),  // Bright ivory limestone
+                        RightColor = new Color(0.68f, 0.65f, 0.59f, 1f), // Shaded limestone
+                        Kind = CuboidKind.Church
+                    };
+                default: // TradingPost
+                    return new Cuboid
+                    {
+                        CenterX = cx,
+                        CenterY = cy,
+                        HalfW = 13f,
+                        HalfD = 10f,
+                        Height = 17f,
+                        RoofColor = new Color(0.84f, 0.64f, 0.22f, 1f),  // Warm guild-gold roof
+                        LeftColor = new Color(0.82f, 0.72f, 0.55f, 1f),  // Timber & sandstone
+                        RightColor = new Color(0.56f, 0.47f, 0.34f, 1f), // Shaded timber
+                        Kind = CuboidKind.TradingPost
+                    };
+            }
+        }
+
+        private static Cuboid CreateGenericCuboid(
             float cx,
             float cy,
             float halfW,
@@ -187,7 +330,6 @@ namespace Presentation.Map
             bool isKeep,
             System.Random rng)
         {
-            // Medieval stone, timber-plaster, and terracotta/slate roof palette
             float wallTone = NextRange(rng, 0.72f, 0.88f);
             float warmShift = NextRange(rng, -0.04f, 0.05f);
             Color baseWall = new(
@@ -204,16 +346,16 @@ namespace Presentation.Map
             Color roofColor;
             if (isKeep)
             {
-                roofColor = new Color(0.68f, 0.24f, 0.20f, 1f); // Rich crimson-terracotta citadel roof
+                roofColor = new Color(0.68f, 0.24f, 0.20f, 1f);
             }
             else if (tier == SettlementTier.City)
             {
                 double pick = rng.NextDouble();
                 roofColor = pick < 0.45
-                    ? new Color(0.66f, 0.30f, 0.22f, 1f) // Terracotta
+                    ? new Color(0.66f, 0.30f, 0.22f, 1f)
                     : (pick < 0.80
-                        ? new Color(0.36f, 0.42f, 0.50f, 1f) // Slate blue-grey
-                        : new Color(0.76f, 0.64f, 0.36f, 1f)); // Gilded/ochre guild roof
+                        ? new Color(0.36f, 0.42f, 0.50f, 1f)
+                        : new Color(0.76f, 0.64f, 0.36f, 1f));
             }
             else if (tier == SettlementTier.Town)
             {
@@ -221,7 +363,7 @@ namespace Presentation.Map
                     ? new Color(0.64f, 0.33f, 0.23f, 1f)
                     : new Color(0.42f, 0.44f, 0.48f, 1f);
             }
-            else // Village: thatch & weathered wood/slate
+            else
             {
                 roofColor = rng.NextDouble() < 0.65
                     ? new Color(0.68f, 0.56f, 0.34f, 1f)
@@ -242,18 +384,15 @@ namespace Presentation.Map
                 Height = height,
                 RoofColor = roofColor,
                 LeftColor = leftColor,
-                RightColor = rightColor
+                RightColor = rightColor,
+                Kind = CuboidKind.Generic
             };
         }
 
         private static void DrawGroundShadow(Color32[] pixels, Cuboid c)
         {
-            // 2:1 pseudo-isometric footprint + slight cast offset
-            const float cosIso = 0.8944f;
-            const float sinIso = 0.4472f;
-
-            Vector2 ax = new Vector2(cosIso, sinIso) * c.HalfW;
-            Vector2 ad = new Vector2(-cosIso, sinIso) * c.HalfD;
+            Vector2 ax = new Vector2(CosIso, SinIso) * c.HalfW;
+            Vector2 ad = new Vector2(-CosIso, SinIso) * c.HalfD;
             Vector2 center = new(c.CenterX + c.Height * 0.16f, c.CenterY - c.Height * 0.08f);
 
             Vector2 bN = center + ax + ad;
@@ -261,40 +400,151 @@ namespace Presentation.Map
             Vector2 bS = center - ax - ad;
             Vector2 bW = center - ax + ad;
 
-            Color shadowCol = new(0.06f, 0.05f, 0.04f, 0.28f);
-            FillQuad(pixels, bN, bE, bS, bW, shadowCol);
+            FillQuad(pixels, bN, bE, bS, bW, new Color(0.06f, 0.05f, 0.04f, 0.28f));
         }
 
-        private static void DrawIsometricCuboid(Color32[] pixels, Cuboid c)
+        private static void DrawCuboidAndDetails(Color32[] pixels, Cuboid c)
         {
-            const float cosIso = 0.8944f;
-            const float sinIso = 0.4472f;
+            switch (c.Kind)
+            {
+                case CuboidKind.Fort:
+                    DrawFort(pixels, c);
+                    break;
+                case CuboidKind.Church:
+                    DrawChurch(pixels, c);
+                    break;
+                case CuboidKind.TradingPost:
+                    DrawTradingPost(pixels, c);
+                    break;
+                default:
+                    DrawCuboidBox(pixels, c.CenterX, c.CenterY, c.HalfW, c.HalfD, c.Height, c.RoofColor, c.LeftColor, c.RightColor);
+                    break;
+            }
+        }
 
-            Vector2 ax = new Vector2(cosIso, sinIso) * c.HalfW;
-            Vector2 ad = new Vector2(-cosIso, sinIso) * c.HalfD;
-            Vector2 baseCenter = new(c.CenterX, c.CenterY);
-            Vector2 up = new(0f, c.Height);
+        private static void DrawFort(Color32[] pixels, Cuboid c)
+        {
+            // Main bastion base
+            DrawCuboidBox(pixels, c.CenterX, c.CenterY, c.HalfW, c.HalfD, c.Height, c.RoofColor, c.LeftColor, c.RightColor);
 
-            // Base corners: Back (N), Right (E), Front (S), Left (W)
+            // 4 corner crenellated turrets (back-to-front: N, W/E, S)
+            float tw = 4.0f;
+            float th = 9.0f;
+            Color tRoof = new(0.55f, 0.58f, 0.64f, 1f);
+            Color tLeft = c.LeftColor * 1.06f;
+            Color tRight = c.RightColor * 1.05f;
+            tLeft.a = 1f;
+            tRight.a = 1f;
+
+            Vector2 ax = new Vector2(CosIso, SinIso) * (c.HalfW - tw * 0.8f);
+            Vector2 ad = new Vector2(-CosIso, SinIso) * (c.HalfD - tw * 0.8f);
+            Vector2 topCenter = new(c.CenterX, c.CenterY + c.Height);
+
+            Vector2[] turretBases =
+            {
+                topCenter + ax + ad, // North (back)
+                topCenter - ax + ad, // West
+                topCenter + ax - ad, // East
+                topCenter - ax - ad  // South (front)
+            };
+
+            for (int i = 0; i < turretBases.Length; i++)
+            {
+                DrawCuboidBox(pixels, turretBases[i].x, turretBases[i].y, tw, tw, th, tRoof, tLeft, tRight);
+            }
+
+            // Central raised donjon keep + crimson pennant banner
+            DrawCuboidBox(pixels, c.CenterX, c.CenterY + c.Height, 6.0f, 6.0f, 14f,
+                new Color(0.58f, 0.24f, 0.22f, 1f), tLeft, tRight);
+
+            Vector2 flagBase = new(c.CenterX, c.CenterY + c.Height + 14f);
+            Vector2 flagTop = flagBase + new Vector2(0f, 12f);
+            DrawLine(pixels, flagBase, flagTop, new Color(0.18f, 0.14f, 0.10f, 1f));
+            FillTriangle(pixels, flagTop, flagTop + new Vector2(9f, -3f), flagTop + new Vector2(0f, -6f),
+                new Color(0.84f, 0.20f, 0.18f, 1f));
+        }
+
+        private static void DrawChurch(Color32[] pixels, Cuboid c)
+        {
+            // Main ivory limestone nave
+            DrawCuboidBox(pixels, c.CenterX, c.CenterY, c.HalfW, c.HalfD, c.Height, c.RoofColor, c.LeftColor, c.RightColor);
+
+            // Tall slender bell-tower steeple rising from the back-center of the nave
+            Vector2 towerPos = new(c.CenterX - 2f, c.CenterY + c.Height - 1f);
+            DrawCuboidBox(pixels, towerPos.x, towerPos.y, 5.2f, 5.2f, 24f,
+                new Color(0.30f, 0.46f, 0.74f, 1f), c.LeftColor, c.RightColor);
+
+            // Pointed spire pyramid on top of the bell-tower
+            Vector2 spireBase = towerPos + new Vector2(0f, 24f);
+            Vector2 spirePeak = spireBase + new Vector2(0f, 14f);
+            Vector2 ax = new Vector2(CosIso, SinIso) * 5.2f;
+            Vector2 ad = new Vector2(-CosIso, SinIso) * 5.2f;
+            Vector2 sW = spireBase - ax + ad;
+            Vector2 sS = spireBase - ax - ad;
+            Vector2 sE = spireBase + ax - ad;
+
+            FillTriangle(pixels, spirePeak, sW, sS, new Color(0.34f, 0.50f, 0.80f, 1f));
+            FillTriangle(pixels, spirePeak, sS, sE, new Color(0.20f, 0.32f, 0.56f, 1f));
+            Color outline = new(0.14f, 0.11f, 0.09f, 0.85f);
+            DrawLine(pixels, spirePeak, sW, outline);
+            DrawLine(pixels, spirePeak, sS, outline);
+            DrawLine(pixels, spirePeak, sE, outline);
+
+            // Golden cross at the spire peak
+            Color gold = new(0.96f, 0.82f, 0.28f, 1f);
+            DrawLine(pixels, spirePeak, spirePeak + new Vector2(0f, 9f), gold);
+            DrawLine(pixels, spirePeak + new Vector2(-3.5f, 6f), spirePeak + new Vector2(3.5f, 6f), gold);
+        }
+
+        private static void DrawTradingPost(Color32[] pixels, Cuboid c)
+        {
+            // Main merchant warehouse cuboid
+            DrawCuboidBox(pixels, c.CenterX, c.CenterY, c.HalfW, c.HalfD, c.Height, c.RoofColor, c.LeftColor, c.RightColor);
+
+            // Front colorful striped market awning / stall (gold & teal)
+            Vector2 stallPos = new(c.CenterX - 5f, c.CenterY - 8f);
+            DrawCuboidBox(pixels, stallPos.x, stallPos.y, 7.5f, 5.5f, 8f,
+                new Color(0.18f, 0.66f, 0.64f, 1f),
+                new Color(0.92f, 0.84f, 0.64f, 1f),
+                new Color(0.74f, 0.62f, 0.44f, 1f));
+
+            // Small stacked cargo crate cuboids beside the stall
+            DrawCuboidBox(pixels, c.CenterX + 8f, c.CenterY - 7f, 4.0f, 4.0f, 6f,
+                new Color(0.76f, 0.54f, 0.28f, 1f),
+                new Color(0.68f, 0.46f, 0.22f, 1f),
+                new Color(0.50f, 0.34f, 0.16f, 1f));
+        }
+
+        private static void DrawCuboidBox(
+            Color32[] pixels,
+            float cx,
+            float cy,
+            float halfW,
+            float halfD,
+            float height,
+            Color roofColor,
+            Color leftColor,
+            Color rightColor)
+        {
+            Vector2 ax = new Vector2(CosIso, SinIso) * halfW;
+            Vector2 ad = new Vector2(-CosIso, SinIso) * halfD;
+            Vector2 baseCenter = new(cx, cy);
+            Vector2 up = new(0f, height);
+
             Vector2 bN = baseCenter + ax + ad;
             Vector2 bE = baseCenter + ax - ad;
             Vector2 bS = baseCenter - ax - ad;
             Vector2 bW = baseCenter - ax + ad;
 
-            // Top corners
             Vector2 tN = bN + up;
             Vector2 tE = bE + up;
             Vector2 tS = bS + up;
             Vector2 tW = bW + up;
 
-            // Left-front face (W -> S)
-            FillQuad(pixels, tW, tS, bS, bW, c.LeftColor);
-            // Right-front face (S -> E)
-            FillQuad(pixels, tS, tE, bE, bS, c.RightColor);
-            // Top roof face (N -> E -> S -> W)
-            FillQuad(pixels, tN, tE, tS, tW, c.RoofColor);
+            FillQuad(pixels, tW, tS, bS, bW, leftColor);
+            FillQuad(pixels, tS, tE, bE, bS, rightColor);
+            FillQuad(pixels, tN, tE, tS, tW, roofColor);
 
-            // Crisp dark outline for silhouette separation
             Color outline = new(0.14f, 0.11f, 0.09f, 0.85f);
             DrawLine(pixels, tN, tE, outline);
             DrawLine(pixels, tE, tS, outline);

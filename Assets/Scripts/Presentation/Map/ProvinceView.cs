@@ -283,11 +283,11 @@ namespace Presentation.Map
 
             if (_unitCount != null) _unitCount.text = visibleUnits.ToString();
             ShowUnitChips(groups);
-            _fortBadge.enabled = province.HasFort;
+            _fortBadge.enabled = false;
             _ownerBanner.enabled = hasOwner;
             _ownerBanner.color = Color.Lerp(ownerColor, Color.black, BannerDarken);
 
-            if (_churchBadge != null) _churchBadge.enabled = province.HasChurch;
+            if (_churchBadge != null) _churchBadge.enabled = false;
 
             if (_presenceBadge != null)
             {
@@ -325,7 +325,7 @@ namespace Presentation.Map
                 }
             }
 
-            if (_tradingPostBadge != null) _tradingPostBadge.enabled = province.HasTradingPost;
+            if (_tradingPostBadge != null) _tradingPostBadge.enabled = false;
 
             if (_nameLabel != null)
             {

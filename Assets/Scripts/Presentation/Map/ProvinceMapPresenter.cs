@@ -12,11 +12,25 @@ namespace Presentation.Map
     /// </summary>
     public sealed class ProvinceMapPresenter : IDisposable
     {
+        private struct SettlementKey : IEquatable<SettlementKey>
+        {
+            public SettlementTier Tier;
+            public bool HasFort;
+            public bool HasChurch;
+            public bool HasTradingPost;
+
+            public bool Equals(SettlementKey other) =>
+                Tier == other.Tier
+                && HasFort == other.HasFort
+                && HasChurch == other.HasChurch
+                && HasTradingPost == other.HasTradingPost;
+        }
+
         private readonly GameSession _session;
         private readonly HudInteraction _interaction;
         private readonly ProvinceView[] _views;
         private readonly MapImpassableRenderer _impassableRenderer;
-        private readonly SettlementTier[] _settlementTiers;
+        private readonly SettlementKey[] _settlementKeys;
         private readonly Sprite[] _settlementSprites;
         private readonly int _sessionSalt;
 
@@ -30,7 +44,7 @@ namespace Presentation.Map
             _interaction = interaction ?? throw new ArgumentNullException(nameof(interaction));
             _views = views ?? throw new ArgumentNullException(nameof(views));
             _impassableRenderer = impassableRenderer;
-            _settlementTiers = new SettlementTier[_views.Length];
+            _settlementKeys = new SettlementKey[_views.Length];
             _settlementSprites = new Sprite[_views.Length];
             _sessionSalt = Environment.TickCount;
 
@@ -92,26 +106,41 @@ namespace Presentation.Map
             {
                 targetTier = SettlementTier.City;
             }
-            else if (_settlementTiers[id] == SettlementTier.Town || _settlementTiers[id] == SettlementTier.Village)
+            else if (_settlementKeys[id].Tier == SettlementTier.Town || _settlementKeys[id].Tier == SettlementTier.Village)
             {
-                targetTier = _settlementTiers[id];
+                targetTier = _settlementKeys[id].Tier;
             }
             else
             {
-                // Randomly scatter towns and villages across non-capital realm & newly captured provinces
                 int roll = Mathf.Abs(unchecked(_sessionSalt * 397 ^ (id * 7919 + 104729))) % 100;
                 targetTier = roll < 45 ? SettlementTier.Town : SettlementTier.Village;
             }
 
-            if (_settlementTiers[id] == targetTier) return;
+            var targetKey = new SettlementKey
+            {
+                Tier = targetTier,
+                HasFort = province.HasFort,
+                HasChurch = province.HasChurch,
+                HasTradingPost = province.HasTradingPost
+            };
+
+            if (_settlementKeys[id].Equals(targetKey)) return;
 
             DestroySettlementSprite(id);
-            _settlementTiers[id] = targetTier;
+            _settlementKeys[id] = targetKey;
 
-            if (targetTier != SettlementTier.None)
+            if (targetTier != SettlementTier.None
+                || targetKey.HasFort
+                || targetKey.HasChurch
+                || targetKey.HasTradingPost)
             {
                 int seed = unchecked(_sessionSalt ^ (id * 486187739 + (int)targetTier * 16777619));
-                _settlementSprites[id] = SettlementSpriteBaker.Bake(targetTier, seed);
+                _settlementSprites[id] = SettlementSpriteBaker.Bake(
+                    targetTier,
+                    seed,
+                    targetKey.HasFort,
+                    targetKey.HasChurch,
+                    targetKey.HasTradingPost);
             }
 
             _views[id].SetSettlement(_settlementSprites[id]);
