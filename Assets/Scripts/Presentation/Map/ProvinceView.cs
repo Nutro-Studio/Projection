@@ -30,8 +30,8 @@ namespace Presentation.Map
         private static readonly Color OpenRebellionTint = new(1f, 0.45f, 0.2f, 1f);
 
         // Distance between unit chips, in province-local units.
-        private const float ChipSpacing = 0.30f;
-        private const float ChipHitRadiusLocal = 0.17f;
+        private const float ChipSpacing = 0.48f;
+        private const float ChipHitRadiusLocal = 0.26f;
         private const float ChipScale = 1.25f;
 
         /// <summary>

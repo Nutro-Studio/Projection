@@ -12,7 +12,7 @@ namespace Presentation.Map
         private const int DesignSize = 96;
         private const float RenderScale = 2f;
         private const int TextureSize = 192;
-        private const float PixelsPerUnit = 84f;
+        private const float PixelsPerUnit = 42f;
         private const float CosIso = 0.8944f;
         private const float SinIso = 0.4472f;
 
