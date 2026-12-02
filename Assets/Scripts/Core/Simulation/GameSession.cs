@@ -68,6 +68,12 @@ namespace Core.Simulation
             remove => _state.ProvinceStateChanged -= value;
         }
 
+        public event Action<UnitMovementReport> UnitsMoved
+        {
+            add => _state.UnitsMoved += value;
+            remove => _state.UnitsMoved -= value;
+        }
+
         public GameBalanceConfig Config => _state.Config;
         public IReadOnlyList<ProvinceState> Provinces => _state.Provinces;
         public PlayerProfile CurrentPlayer => _state.CurrentPlayer;

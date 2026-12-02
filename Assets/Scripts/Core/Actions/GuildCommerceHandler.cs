@@ -260,6 +260,7 @@ namespace Core.Actions
             _state.SetProvince(currentProvince.WithUnits(originUnits));
             _state.SetProvince(nextProvince.WithUnits(nextUnits));
 
+            int prevStepIndex = route.CurrentStepIndex;
             route.CurrentStepIndex = targetStepIndex;
 
             if (isInitialAssignment)
@@ -332,7 +333,14 @@ namespace Core.Actions
                 }
             }
 
+            var legPath = new List<int>(targetStepIndex - prevStepIndex + 1);
+            for (int s = prevStepIndex; s <= targetStepIndex; s++)
+            {
+                legPath.Add(route.Path[s]);
+            }
+
             _state.SpendActionPoint();
+            _state.NotifyUnitsMoved(new UnitMovementReport(playerId, UnitType.Trader, legPath));
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }

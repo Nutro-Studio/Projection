@@ -1,5 +1,10 @@
-﻿namespace Core.Simulation
+﻿using System.Collections.Generic;
+using Core.Combat;
+
+namespace Core.Simulation
 {
+    public sealed record UnitMovementReport(int PlayerId, UnitType PrimaryUnitType, IReadOnlyList<int> Path);
+
     public enum SetupPhase
     {
         MilitantCapital,

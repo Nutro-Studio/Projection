@@ -69,6 +69,10 @@ namespace Presentation
             var edgeRenderer = edgeTarget.GetComponent<MapEdgeRenderer>() ?? edgeTarget.AddComponent<MapEdgeRenderer>();
             edgeRenderer.BuildEdges(session.Provinces, views);
 
+            var movementAnimator = edgeTarget.GetComponent<UnitMovementAnimator>()
+                                   ?? edgeTarget.AddComponent<UnitMovementAnimator>();
+            movementAnimator.Initialize(session, edgeRenderer);
+
             var impassableRenderer = edgeTarget.GetComponent<MapImpassableRenderer>()
                                      ?? edgeTarget.AddComponent<MapImpassableRenderer>();
             if (_interiorImpassableTexture != null || _outerImpassableTexture != null)

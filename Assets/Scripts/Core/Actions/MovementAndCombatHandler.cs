@@ -73,6 +73,10 @@ namespace Core.Actions
             _state.SetProvince(to.WithUnits(Concat(to.Units, movers)));
             _state.SpendActionPoint();
             _onPossibleCrisisTrigger?.Invoke(_state.CurrentPlayer.PlayerId);
+            _state.NotifyUnitsMoved(new UnitMovementReport(
+                _state.CurrentPlayer.PlayerId,
+                movers[0].Type,
+                new[] { fromId, toId }));
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }

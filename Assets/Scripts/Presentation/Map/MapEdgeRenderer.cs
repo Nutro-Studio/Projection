@@ -13,6 +13,7 @@ namespace Presentation.Map
         private const int RoadTexWidth = 256;
         private const int RoadTexHeight = 64;
 
+        private readonly Dictionary<(int, int), Vector2[]> _roadPaths = new();
         private GameObject _roadObject;
         private Mesh _roadMesh;
         private Material _roadMaterial;
@@ -45,7 +46,11 @@ namespace Presentation.Map
                     if (province.Id >= neighbourId || neighbourId < 0 || neighbourId >= views.Count) continue;
 
                     Vector2 end = views[neighbourId].transform.position;
-                    AppendCurvedRoad(province.Id, neighbourId, start, end, vertices, uvs, triangles);
+                    Vector2[] pts = AppendCurvedRoad(province.Id, neighbourId, start, end, vertices, uvs, triangles);
+                    if (pts != null)
+                    {
+                        _roadPaths[(province.Id, neighbourId)] = pts;
+                    }
                 }
             }
 
@@ -70,7 +75,30 @@ namespace Presentation.Map
             mr.sortingOrder = -1;
         }
 
-        private static void AppendCurvedRoad(
+        public bool TryGetRoadPoints(int fromProvinceId, int toProvinceId, List<Vector2> outPoints)
+        {
+            if (outPoints == null) return false;
+
+            int minId = Mathf.Min(fromProvinceId, toProvinceId);
+            int maxId = Mathf.Max(fromProvinceId, toProvinceId);
+            if (!_roadPaths.TryGetValue((minId, maxId), out var pts) || pts == null || pts.Length == 0)
+            {
+                return false;
+            }
+
+            if (fromProvinceId <= toProvinceId)
+            {
+                for (int i = 0; i < pts.Length; i++) outPoints.Add(pts[i]);
+            }
+            else
+            {
+                for (int i = pts.Length - 1; i >= 0; i--) outPoints.Add(pts[i]);
+            }
+
+            return true;
+        }
+
+        private static Vector2[] AppendCurvedRoad(
             int idA,
             int idB,
             Vector2 start,
@@ -81,7 +109,7 @@ namespace Presentation.Map
         {
             Vector2 delta = end - start;
             float len = delta.magnitude;
-            if (len < 0.05f) return;
+            if (len < 0.05f) return null;
 
             Vector2 forward = delta / len;
             Vector2 perp = new(-forward.y, forward.x);
@@ -101,6 +129,7 @@ namespace Presentation.Map
             Vector2 p3 = end;
 
             int steps = Mathf.Clamp(Mathf.CeilToInt(len / TargetSegmentLength), 24, 96);
+            var smoothPts = new Vector2[steps + 1];
             var pts = new Vector2[steps + 1];
 
             // Fine multi-octave local variety along the curve (like shoreline indentation)
@@ -112,6 +141,7 @@ namespace Presentation.Map
             {
                 float t = (float)s / steps;
                 Vector2 basePt = EvalCubicBezier(p0, p1, p2, p3, t);
+                smoothPts[s] = basePt;
 
                 float taper = Mathf.Sin(t * Mathf.PI);
                 float d = t * len;
@@ -169,6 +199,8 @@ namespace Presentation.Map
                 outTris.Add(b1);
                 outTris.Add(a1);
             }
+
+            return smoothPts;
         }
 
         private static Vector2 EvalCubicBezier(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
@@ -338,6 +370,8 @@ namespace Presentation.Map
 
         private void Clear()
         {
+            _roadPaths.Clear();
+
             if (_roadObject != null)
             {
                 Destroy(_roadObject);
