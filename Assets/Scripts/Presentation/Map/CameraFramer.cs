@@ -53,9 +53,13 @@ namespace Presentation.Map
                 minPos = Vector2.Min(minPos, pos);
                 maxPos = Vector2.Max(maxPos, pos);
 
-                if (views[i].TryGetComponent<SpriteRenderer>(out var sr))
+                if (views[i].TryGetComponent<SpriteRenderer>(out var sr) && sr.enabled)
                 {
                     spriteBounds.Encapsulate(sr.bounds);
+                }
+                else if (views[i].TryGetComponent<Collider2D>(out var col))
+                {
+                    spriteBounds.Encapsulate(col.bounds);
                 }
                 else
                 {

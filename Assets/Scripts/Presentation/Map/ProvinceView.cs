@@ -110,14 +110,13 @@ namespace Presentation.Map
         {
             if (_renderer != null)
             {
-                _renderer.sprite = _circleFillSprite;
+                _renderer.enabled = false;
             }
 
             var shadow = transform.Find("Shadow");
             if (shadow != null && shadow.TryGetComponent<SpriteRenderer>(out var shadowRenderer))
             {
-                shadowRenderer.sprite = _circleFillSprite;
-                shadowRenderer.sortingOrder = -1;
+                shadowRenderer.enabled = false;
             }
 
             if (_outline != null)
@@ -129,14 +128,7 @@ namespace Presentation.Map
 
             if (_terrain != null)
             {
-                if (!TryGetComponent<SpriteMask>(out var mask))
-                {
-                    mask = gameObject.AddComponent<SpriteMask>();
-                }
-
-                mask.sprite = _circleFillSprite;
-                _terrain.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
-                _terrain.transform.localScale = Vector3.one * 1.05f;
+                _terrain.enabled = false;
             }
 
             if (_settlementRenderer == null)
@@ -147,7 +139,6 @@ namespace Presentation.Map
                 settlementGo.transform.localScale = Vector3.one;
                 _settlementRenderer = settlementGo.AddComponent<SpriteRenderer>();
                 _settlementRenderer.sortingOrder = 2;
-                _settlementRenderer.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
                 _settlementRenderer.enabled = false;
             }
 
@@ -244,7 +235,7 @@ namespace Presentation.Map
             if (_terrain == null) return;
 
             _terrain.sprite = terrain;
-            _terrain.enabled = terrain != null;
+            _terrain.enabled = false;
         }
 
         public void SetSettlement(Sprite settlement)
