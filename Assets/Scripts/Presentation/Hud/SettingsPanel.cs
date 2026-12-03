@@ -7,43 +7,48 @@ using UnityEngine.UIElements;
 namespace Presentation.Hud
 {
     /// <summary>
-    /// Sound and display options. Built in code so the Main Menu and the in-game pause menu share it.
+    /// Sound and display options, drawn with the game's own button style (On/Off pairs and
+    /// arrow steppers) instead of stock Unity controls. Shared by the Main Menu and the pause menu.
     /// </summary>
     public sealed class SettingsPanel
     {
+        private const int VolumeStep = 10;
+
         private readonly VisualElement _layer;
+        private readonly List<(int Width, int Height)> _resolutions = new();
+        private Label _volumeValue;
+        private VisualElement _volumeFill;
+        private Label _resolutionValue;
+        private int _resolutionChoice;
         private Action _onClosed;
 
         public bool IsOpen => _layer.style.display == DisplayStyle.Flex;
 
         public SettingsPanel(VisualElement root)
         {
+            CollectResolutions();
+
             _layer = ModalUi.Layer();
-            var card = ModalUi.Card("modal-card--narrow");
-            card.style.width = 420;
+            var card = ModalUi.Card("modal-card--narrow", "settings-card");
             _layer.Add(card);
 
             card.Add(ModalUi.Text("Settings", "modal-title"));
 
             card.Add(ModalUi.Text("Sound", "modal-section"));
-            var volume = new Slider(0f, 100f) { value = GameSettings.Volume * 100f, showInputField = false };
-            volume.RegisterValueChangedCallback(evt => GameSettings.SetVolume(evt.newValue / 100f));
-            card.Add(Row("Volume", volume));
-
-            var mute = new Toggle { value = GameSettings.Muted };
-            mute.RegisterValueChangedCallback(evt => GameSettings.SetMuted(evt.newValue));
-            card.Add(Row("Mute", mute));
+            card.Add(Row("Volume", BuildVolumeControl()));
+            card.Add(Row("Sound", OnOff(!GameSettings.Muted, on => GameSettings.SetMuted(!on))));
 
             card.Add(ModalUi.Text("Display", "modal-section"));
-            var fullscreen = new Toggle { value = GameSettings.Fullscreen };
-            fullscreen.RegisterValueChangedCallback(evt => GameSettings.SetFullscreen(evt.newValue));
-            card.Add(Row("Fullscreen", fullscreen));
+            card.Add(Row("Fullscreen", OnOff(GameSettings.Fullscreen, GameSettings.SetFullscreen)));
+            card.Add(Row("Resolution", BuildResolutionControl()));
+            card.Add(Row("VSync", OnOff(GameSettings.VSync, GameSettings.SetVSync)));
 
-            card.Add(Row("Resolution", BuildResolutionDropdown()));
-
-            var vsync = new Toggle { value = GameSettings.VSync };
-            vsync.RegisterValueChangedCallback(evt => GameSettings.SetVSync(evt.newValue));
-            card.Add(Row("VSync", vsync));
+            if (Application.isEditor)
+            {
+                card.Add(ModalUi.Text(
+                    "Fullscreen and resolution only apply in the built game, not in the Unity editor.",
+                    "settings-note"));
+            }
 
             var buttons = new VisualElement();
             buttons.AddToClassList("modal-buttons");
@@ -69,22 +74,133 @@ namespace Presentation.Hud
             callback?.Invoke();
         }
 
-        private static VisualElement BuildResolutionDropdown()
+        private VisualElement BuildVolumeControl()
         {
-            var resolutions = Screen.resolutions;
-            var choices = new List<string>(resolutions.Length + 1) { "Current" };
-            for (int i = 0; i < resolutions.Length; i++)
+            var control = new VisualElement();
+            control.AddToClassList("stepper");
+            control.Add(StepButton("-", () => ChangeVolume(-VolumeStep)));
+
+            var bar = new VisualElement();
+            bar.AddToClassList("volume-bar");
+            _volumeFill = new VisualElement();
+            _volumeFill.AddToClassList("volume-bar__fill");
+            bar.Add(_volumeFill);
+            _volumeValue = ModalUi.Text(string.Empty, "volume-bar__label");
+            bar.Add(_volumeValue);
+            control.Add(bar);
+
+            control.Add(StepButton("+", () => ChangeVolume(VolumeStep)));
+            ShowVolume();
+            return control;
+        }
+
+        private void ChangeVolume(int delta)
+        {
+            int percent = Mathf.Clamp(Mathf.RoundToInt(GameSettings.Volume * 100f) + delta, 0, 100);
+            GameSettings.SetVolume(percent / 100f);
+            ShowVolume();
+        }
+
+        private void ShowVolume()
+        {
+            int percent = Mathf.RoundToInt(GameSettings.Volume * 100f);
+            _volumeValue.text = $"{percent}%";
+            _volumeFill.style.width = Length.Percent(percent);
+        }
+
+        private VisualElement BuildResolutionControl()
+        {
+            _resolutionChoice = FindCurrentResolutionChoice();
+
+            var control = new VisualElement();
+            control.AddToClassList("stepper");
+            control.Add(StepButton("<", () => ChangeResolution(-1)));
+            _resolutionValue = ModalUi.Text(string.Empty, "stepper__value");
+            control.Add(_resolutionValue);
+            control.Add(StepButton(">", () => ChangeResolution(1)));
+            ShowResolution();
+            return control;
+        }
+
+        private void ChangeResolution(int delta)
+        {
+            if (_resolutions.Count == 0) return;
+
+            _resolutionChoice = (_resolutionChoice + delta + _resolutions.Count) % _resolutions.Count;
+            var (width, height) = _resolutions[_resolutionChoice];
+            GameSettings.SetResolution(width, height);
+            ShowResolution();
+        }
+
+        private void ShowResolution()
+        {
+            if (_resolutions.Count == 0)
             {
-                var r = resolutions[i];
-                choices.Add($"{r.width} x {r.height} @ {Mathf.RoundToInt((float)r.refreshRateRatio.value)} Hz");
+                _resolutionValue.text = $"{Screen.width} x {Screen.height}";
+                return;
             }
 
-            int selected = GameSettings.ResolutionIndex >= 0 && GameSettings.ResolutionIndex < resolutions.Length
-                ? GameSettings.ResolutionIndex + 1
-                : 0;
-            var dropdown = new DropdownField(choices, selected);
-            dropdown.RegisterValueChangedCallback(_ => GameSettings.SetResolutionIndex(dropdown.index - 1));
-            return dropdown;
+            var (width, height) = _resolutions[_resolutionChoice];
+            _resolutionValue.text = $"{width} x {height}";
+        }
+
+        /// <summary>One entry per size (Screen.resolutions repeats sizes for every refresh rate).</summary>
+        private void CollectResolutions()
+        {
+            var all = Screen.resolutions;
+            for (int i = 0; i < all.Length; i++)
+            {
+                var size = (all[i].width, all[i].height);
+                if (!_resolutions.Contains(size)) _resolutions.Add(size);
+            }
+        }
+
+        private int FindCurrentResolutionChoice()
+        {
+            int width = GameSettings.ResolutionWidth > 0 ? GameSettings.ResolutionWidth : Screen.currentResolution.width;
+            int height = GameSettings.ResolutionHeight > 0 ? GameSettings.ResolutionHeight : Screen.currentResolution.height;
+            int index = _resolutions.IndexOf((width, height));
+            return index >= 0 ? index : Mathf.Max(0, _resolutions.Count - 1);
+        }
+
+        private static VisualElement OnOff(bool initial, Action<bool> onChanged)
+        {
+            var control = new VisualElement();
+            control.AddToClassList("segmented");
+            var on = SegmentButton("On");
+            var off = SegmentButton("Off");
+
+            void Select(bool value, bool notify)
+            {
+                on.EnableInClassList("action-button--primary", value);
+                off.EnableInClassList("action-button--primary", !value);
+                if (notify) onChanged(value);
+            }
+
+            on.clicked += () => Select(true, notify: true);
+            off.clicked += () => Select(false, notify: true);
+            control.Add(on);
+            control.Add(off);
+            Select(initial, notify: false);
+            return control;
+        }
+
+        private static Button SegmentButton(string text)
+        {
+            var button = new Button { text = text, focusable = false };
+            button.AddToClassList("action-button");
+            button.AddToClassList("action-button--compact");
+            button.AddToClassList("segmented__button");
+            return button;
+        }
+
+        private static Button StepButton(string text, Action onClick)
+        {
+            var button = new Button(onClick) { text = text, focusable = false };
+            button.AddToClassList("action-button");
+            button.AddToClassList("action-button--compact");
+            button.AddToClassList("stepper__button");
+            return button;
         }
 
         private static VisualElement Row(string label, VisualElement control)

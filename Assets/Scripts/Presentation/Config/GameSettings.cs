@@ -11,7 +11,8 @@ namespace Presentation.Config
         private const string VolumeKey = "projection.volume";
         private const string MutedKey = "projection.muted";
         private const string FullscreenKey = "projection.fullscreen";
-        private const string ResolutionKey = "projection.resolution";
+        private const string ResolutionWidthKey = "projection.resolutionWidth";
+        private const string ResolutionHeightKey = "projection.resolutionHeight";
         private const string VSyncKey = "projection.vsync";
         private const string SeenHowToPlayKey = "projection.seenHowToPlay";
 
@@ -22,8 +23,9 @@ namespace Presentation.Config
         public static bool Fullscreen { get; private set; } = true;
         public static bool VSync { get; private set; } = true;
 
-        /// <summary>Index into <see cref="Screen.resolutions"/>; -1 keeps the current resolution.</summary>
-        public static int ResolutionIndex { get; private set; } = -1;
+        /// <summary>Chosen window size; 0 keeps the current resolution.</summary>
+        public static int ResolutionWidth { get; private set; }
+        public static int ResolutionHeight { get; private set; }
 
         public static float EffectiveVolume => Muted ? 0f : Volume;
 
@@ -44,7 +46,8 @@ namespace Presentation.Config
             Muted = PlayerPrefs.GetInt(MutedKey, 0) == 1;
             Fullscreen = PlayerPrefs.GetInt(FullscreenKey, Screen.fullScreen ? 1 : 0) == 1;
             VSync = PlayerPrefs.GetInt(VSyncKey, 1) == 1;
-            ResolutionIndex = PlayerPrefs.GetInt(ResolutionKey, -1);
+            ResolutionWidth = PlayerPrefs.GetInt(ResolutionWidthKey, 0);
+            ResolutionHeight = PlayerPrefs.GetInt(ResolutionHeightKey, 0);
             ApplyAudio();
             ApplyDisplay();
         }
@@ -81,10 +84,12 @@ namespace Presentation.Config
             Save();
         }
 
-        public static void SetResolutionIndex(int index)
+        public static void SetResolution(int width, int height)
         {
-            ResolutionIndex = index;
-            PlayerPrefs.SetInt(ResolutionKey, index);
+            ResolutionWidth = width;
+            ResolutionHeight = height;
+            PlayerPrefs.SetInt(ResolutionWidthKey, width);
+            PlayerPrefs.SetInt(ResolutionHeightKey, height);
             ApplyDisplay();
             Save();
         }
@@ -96,11 +101,9 @@ namespace Presentation.Config
             QualitySettings.vSyncCount = VSync ? 1 : 0;
 
             var mode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
-            var resolutions = Screen.resolutions;
-            if (ResolutionIndex >= 0 && ResolutionIndex < resolutions.Length)
+            if (ResolutionWidth > 0 && ResolutionHeight > 0)
             {
-                var r = resolutions[ResolutionIndex];
-                Screen.SetResolution(r.width, r.height, mode, r.refreshRateRatio);
+                Screen.SetResolution(ResolutionWidth, ResolutionHeight, mode);
             }
             else
             {

@@ -29,7 +29,99 @@
 
 .modal-card--wide {
     width: 640px;
-    max-height: 86%;
+}
+
+/* How to Play: fixed height so tabs don't jump, page scrolls, button always inside the card. */
+.htp-card {
+    height: 600px;
+    max-height: 92%;
+    flex-direction: column;
+    padding-bottom: 26px;
+}
+
+.htp-page {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    margin: 8px 0 10px 0;
+    padding: 12px 14px;
+    background-color: rgba(0, 0, 0, 0.16);
+    border-radius: 8px;
+}
+
+.htp-card > .modal-buttons {
+    flex-shrink: 0;
+    margin-top: 0;
+}
+
+.tab-row {
+    flex-direction: row;
+    flex-shrink: 0;
+}
+
+.tab-button {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin: 0 3px;
+}
+
+.htp-row {
+    flex-direction: row;
+    align-items: flex-start;
+    padding: 7px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(250, 240, 216, 0.14);
+}
+
+.htp-term {
+    width: 130px;
+    flex-shrink: 0;
+    padding: 0;
+    -unity-font-style: bold;
+    color: rgb(255, 214, 92);
+}
+
+.htp-desc {
+    flex-grow: 1;
+    flex-shrink: 1;
+    padding: 0;
+    white-space: normal;
+    color: rgb(250, 240, 216);
+}
+
+/* Slim scrollbar in the game palette instead of Unity's grey default. */
+.modal-scroll .unity-scroller--vertical {
+    width: 8px;
+    margin-left: 6px;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.modal-scroll .unity-scroller__low-button,
+.modal-scroll .unity-scroller__high-button {
+    display: none;
+}
+
+.modal-scroll .unity-scroller__slider {
+    margin: 0;
+}
+
+.modal-scroll .unity-base-slider__tracker {
+    border-width: 0;
+    border-radius: 4px;
+    background-color: rgba(0, 0, 0, 0.28);
+}
+
+.modal-scroll .unity-base-slider__dragger {
+    left: 0;
+    width: 8px;
+    border-width: 0;
+    border-radius: 4px;
+    background-color: rgb(255, 214, 92);
+}
+
+.modal-scroll .unity-base-slider__dragger-border {
+    display: none;
 }
 
 .modal-title {
@@ -82,8 +174,12 @@
     margin-top: 6px;
 }
 
+.settings-card {
+    width: 440px;
+}
+
 .settings-label {
-    width: 120px;
+    width: 110px;
     padding: 0;
     color: rgb(250, 240, 216);
 }
@@ -92,22 +188,67 @@
     flex-grow: 1;
 }
 
-.settings-control Label {
+.settings-note {
+    margin-top: 10px;
+    padding: 0;
+    font-size: 13px;
+    white-space: normal;
+    -unity-font-style: italic;
+    color: rgb(215, 200, 170);
+}
+
+.segmented {
+    flex-direction: row;
+}
+
+.segmented__button {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin: 0 3px 0 0;
+}
+
+.stepper {
+    flex-direction: row;
+    align-items: center;
+}
+
+.stepper__button {
+    width: 38px;
+    margin: 0;
+    -unity-font-style: bold;
+}
+
+.stepper__value {
+    flex-grow: 1;
+    padding: 0;
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
     color: rgb(250, 240, 216);
 }
 
-.settings-control .unity-base-field__input,
-.settings-control .unity-base-popup-field__input {
-    background-color: rgb(250, 240, 216);
-    color: rgb(58, 38, 22);
+.volume-bar {
+    flex-grow: 1;
+    height: 26px;
+    margin: 0 8px;
+    border-radius: 6px;
+    background-color: rgba(0, 0, 0, 0.3);
+    overflow: hidden;
+    justify-content: center;
 }
 
-.settings-control .unity-base-popup-field__text {
-    color: rgb(58, 38, 22);
+.volume-bar__fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgb(214, 160, 62);
 }
 
-.settings-control .unity-base-slider__dragger {
-    background-color: rgb(255, 214, 92);
+.volume-bar__label {
+    padding: 0;
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+    color: rgb(250, 240, 216);
 }
 
 /* How to play: legend rows */
@@ -212,7 +353,7 @@
     position: absolute;
     top: 84px;
     right: 14px;
-    width: 230px;
+    width: 260px;
     padding: 10px 14px 8px 14px;
     background-image: url("../Art/Kenney/UI/panelInset_brown.png");
     -unity-slice-left: 14;
@@ -242,12 +383,14 @@
 
 .standings-name {
     flex-grow: 1;
+    flex-shrink: 1;
     padding: 0;
     font-size: 14px;
     color: rgb(250, 240, 216);
 }
 
 .standings-value {
+    flex-shrink: 0;
     padding: 0;
     margin-left: 8px;
     font-size: 14px;
