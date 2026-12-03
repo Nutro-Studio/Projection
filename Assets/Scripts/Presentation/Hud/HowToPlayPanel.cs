@@ -110,7 +110,14 @@ namespace Presentation.Hud
                     Term("Militants", "Soldiers and forts. VP for holding land.");
                     Term("Zealots", "Missionaries and churches. Convert enemy units.");
                     Term("Guerrillas", "No land of their own. Hidden cells grow into open rebellions.");
+                    Term("Hidden cells", "Undercover Guerrilla units can't be attacked. Once the rebellion is open, Militants can use Martial Law.");
                     Term("Guilds", "Traders, trading posts and caravans. Win through trade.");
+                    Section("Caravans (Guilds)");
+                    Term("Start", "Select a ready Trader standing on a Trading Post and press Start Caravan.");
+                    Term("Route", "Click neighbouring provinces one by one, never the same one twice. The route must end on another Trading Post.");
+                    Term("Travel", "The caravan moves 2 provinces per turn: press Send Caravan, then Move Caravan (1 AP) on later turns.");
+                    Term("Tolls", "Each province of another player you enter costs 1G, paid to its owner.");
+                    Term("Profit", "On arrival you earn 2G per province travelled. Routes of 3+ provinces also give VP.");
                     break;
                 case 2:
                     if (_players != null && _players.Count > 0)

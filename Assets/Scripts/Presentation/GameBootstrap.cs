@@ -101,6 +101,7 @@ namespace Presentation
 
             var cameraFramer = GetComponent<CameraFramer>() ?? gameObject.AddComponent<CameraFramer>();
             cameraFramer.SetPointerOverUiCheck(_hud.IsPointerOverUi);
+            cameraFramer.SetInputBlockedCheck(() => _hud.IsInputBlocked);
             cameraFramer.Frame(_mapCamera, views);
 
             _mapInput.Initialize(interaction, _hud, _mapCamera, cameraFramer);

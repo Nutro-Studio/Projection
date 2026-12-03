@@ -22,6 +22,7 @@ namespace Presentation.Map
 
         private Camera _camera;
         private Func<Vector2, bool> _isPointerOverUi;
+        private Func<bool> _isInputBlocked;
         private Vector2 _minCenter;
         private Vector2 _maxCenter;
         private bool _hasBounds;
@@ -36,6 +37,12 @@ namespace Presentation.Map
         public void SetPointerOverUiCheck(Func<Vector2, bool> isPointerOverUi)
         {
             _isPointerOverUi = isPointerOverUi;
+        }
+
+        /// <summary>While this returns true (a menu covers the map) the camera ignores all input.</summary>
+        public void SetInputBlockedCheck(Func<bool> isInputBlocked)
+        {
+            _isInputBlocked = isInputBlocked;
         }
 
         public void Frame(Camera targetCamera, IReadOnlyList<ProvinceView> views)
@@ -87,6 +94,7 @@ namespace Presentation.Map
         private void Update()
         {
             if (_camera == null) return;
+            if (_isInputBlocked != null && _isInputBlocked()) return;
 
             HandleKeyboardAndGamepadPan();
             HandleMouseDragPan();

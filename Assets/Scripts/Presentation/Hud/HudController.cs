@@ -483,13 +483,15 @@ namespace Presentation.Hud
                         _provinceActionsContainer,
                         HudText.BuildFortButton(config),
                         hasAp && isOwnProvince && !province.HasFort && player.Gold >= config.FortCost,
-                        _interaction.BuildFort);
+                        _interaction.BuildFort,
+                        !isOwnProvince ? HudText.OnlyOwnProvince : province.HasFort ? HudText.AlreadyHasFort : null);
 
                     AddActionButton(
                         _provinceActionsContainer,
                         HudText.BuyButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.UnitCost,
-                        _interaction.BuyUnit);
+                        _interaction.BuyUnit,
+                        !isOwnProvince ? HudText.OnlyOwnProvince : null);
 
                     bool hasMilitantMilitary =
                         _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary)
@@ -504,20 +506,24 @@ namespace Presentation.Hud
                         _provinceActionsContainer,
                         HudText.BuyZealotUnitButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.ZealotUnitCost,
-                        _interaction.BuyUnit);
+                        _interaction.BuyUnit,
+                        !isOwnProvince ? HudText.OnlyOwnProvince : null);
 
                     AddActionButton(
                         _provinceActionsContainer,
                         HudText.BuyMissionaryButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.MissionaryCost,
-                        _interaction.BuyMissionary);
+                        _interaction.BuyMissionary,
+                        !isOwnProvince ? HudText.OnlyOwnProvince : null);
 
                     AddActionButton(
                         _provinceActionsContainer,
                         HudText.BuildChurchButton(config),
                         hasAp && hasOwnPresence && !province.HasChurchOwnedBy(player.PlayerId) &&
                         player.Gold >= config.ChurchCost,
-                        _interaction.BuildChurch);
+                        _interaction.BuildChurch,
+                        !hasOwnPresence ? HudText.ChurchNeedsPresence
+                        : province.HasChurchOwnedBy(player.PlayerId) ? HudText.AlreadyHasChurch : null);
 
                     bool hasZealotMilitary =
                         _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary)
@@ -534,7 +540,8 @@ namespace Presentation.Hud
                         HudText.PlaceCellButton(cellCost),
                         hasAp && _session.CanPlaceRebellionCell(selectedProvinceId, player.PlayerId) &&
                         player.Gold >= cellCost,
-                        _interaction.PlaceRebellionCell);
+                        _interaction.PlaceRebellionCell,
+                        CellPlacementReason(selectedProvinceId, province, player.PlayerId));
 
                     if (ownCell != null)
                     {
@@ -550,7 +557,8 @@ namespace Presentation.Hud
                                 _provinceActionsContainer,
                                 HudText.InciteRebellionButton(),
                                 hasAp && !isNeutralProvince,
-                                _interaction.InciteRebellion);
+                                _interaction.InciteRebellion,
+                                isNeutralProvince ? HudText.InciteNeedsOwner : null);
                         }
                     }
 
@@ -567,7 +575,10 @@ namespace Presentation.Hud
                               && player.Gold >= config.TraderCost
                               && _session.CountPlayerUnitsOfType(player.PlayerId, UnitType.Trader) <
                               _session.CountOwnedTradingPosts(player.PlayerId),
-                        _interaction.BuyTrader);
+                        _interaction.BuyTrader,
+                        !(isOwnProvince || province.TradingPostOwnerId == player.PlayerId) ? HudText.TraderNeedsPost
+                        : _session.CountPlayerUnitsOfType(player.PlayerId, UnitType.Trader) >=
+                          _session.CountOwnedTradingPosts(player.PlayerId) ? HudText.TraderCap : null);
 
                     int postCost = _session.GetTradingPostBuildCost(player.PlayerId);
                     bool hasAdjacentPost = _session.HasAdjacentTradingPost(selectedProvinceId, player.PlayerId);
@@ -575,7 +586,8 @@ namespace Presentation.Hud
                         _provinceActionsContainer,
                         HudText.BuildTradingPostButton(postCost),
                         hasAp && !province.HasTradingPost && !hasAdjacentPost && player.Gold >= postCost,
-                        _interaction.BuildTradingPost);
+                        _interaction.BuildTradingPost,
+                        province.HasTradingPost ? HudText.AlreadyHasPost : hasAdjacentPost ? HudText.PostTooClose : null);
 
                     if (isOwnProvince)
                     {
@@ -600,7 +612,8 @@ namespace Presentation.Hud
                                 _provinceActionsContainer,
                                 HudText.LevyEscortButton(sourcePlayer, config),
                                 hasAp && !sourceEmbargoed && player.Gold >= config.DefaultLevyPrice,
-                                () => _interaction.LevyEscort(sourceId));
+                                () => _interaction.LevyEscort(sourceId),
+                                sourceEmbargoed ? HudText.EmbargoedByThem : null);
                         }
                     }
 
@@ -705,7 +718,8 @@ namespace Presentation.Hud
                                 _unitActionsContainer,
                                 HudText.RaidCaravanButton(guildPlayer),
                                 hasAp && isEmbargoed && !traderEscorted,
-                                () => _interaction.RaidCaravan(guildId));
+                                () => _interaction.RaidCaravan(guildId),
+                                !isEmbargoed ? HudText.RaidNeedsEmbargo : traderEscorted ? HudText.TraderEscorted : null);
                             break;
                         }
                     }
@@ -740,7 +754,8 @@ namespace Presentation.Hud
                             _unitActionsContainer,
                             HudText.ConsecrateButton(),
                             hasAp && province.PresenceToken == null,
-                            _interaction.Consecrate);
+                            _interaction.Consecrate,
+                            province.PresenceToken != null ? HudText.AlreadyHasPresence : null);
 
                         if (unitCount > 1)
                         {
@@ -781,7 +796,8 @@ namespace Presentation.Hud
                                 _unitActionsContainer,
                                 HudText.DivineConversionButton(1, unitCount),
                                 hasAp && hasEnemyMilitary,
-                                () => _interaction.DivineConversion(1));
+                                () => _interaction.DivineConversion(1),
+                                !hasEnemyMilitary ? HudText.NothingToConvert : null);
                         }
                     }
 
@@ -807,7 +823,8 @@ namespace Presentation.Hud
                                 _unitActionsContainer,
                                 HudText.AdvanceCaravanButton(),
                                 hasAp && hasReadyAssignedTrader,
-                                _interaction.AdvanceCaravan);
+                                _interaction.AdvanceCaravan,
+                                !hasReadyAssignedTrader ? HudText.CaravanAlreadyMoved : null);
                         }
                         else if (_interaction.IsTargetingCaravan)
                         {
@@ -815,7 +832,8 @@ namespace Presentation.Hud
                                 _unitActionsContainer,
                                 HudText.ConfirmCaravanButton(_interaction.CaravanPath.Count),
                                 hasAp && _interaction.CaravanPath.Count >= 2,
-                                _interaction.ExecuteCaravan);
+                                _interaction.ExecuteCaravan,
+                                _interaction.CaravanPath.Count < 2 ? HudText.CaravanNeedsRoute : null);
                         }
                         else
                         {
@@ -823,7 +841,9 @@ namespace Presentation.Hud
                                 _unitActionsContainer,
                                 HudText.CaravanNetworkButton(),
                                 hasAp && hasReadyUnassignedTrader && province.HasTradingPost,
-                                _interaction.BeginCaravan);
+                                _interaction.BeginCaravan,
+                                !province.HasTradingPost ? HudText.CaravanNeedsPost
+                                : !hasReadyUnassignedTrader ? HudText.NoReadyTrader : null);
                         }
 
                         if (province.OwnerId != ProvinceState.NeutralOwner && province.OwnerId != player.PlayerId)
@@ -837,7 +857,10 @@ namespace Presentation.Hud
                                 HudText.HostileBuyoutButton(buyoutCost),
                                 hasAp && !province.HasFort && !embargoed && !hasAdjacentPostForBuyout &&
                                 player.Gold >= buyoutCost,
-                                _interaction.HostileBuyout);
+                                _interaction.HostileBuyout,
+                                province.HasFort ? HudText.BuyoutFortified
+                                : embargoed ? HudText.EmbargoedByThem
+                                : hasAdjacentPostForBuyout ? HudText.BuyoutNextToPost : null);
                         }
                     }
 
@@ -1027,13 +1050,69 @@ namespace Presentation.Hud
             _shiftActionsContainer.Add(option);
         }
 
-        private static void AddActionButton(VisualElement container, string label, bool enabled, Action onClick)
+        /// <summary>
+        /// Adds an action button. An unavailable action stays visible but greyed out; hovering or
+        /// clicking it shows why it can't be used right now underneath it.
+        /// </summary>
+        private void AddActionButton(
+            VisualElement container, string label, bool enabled, Action onClick, string reason = null)
         {
-            var button = new Button(onClick) { text = label, focusable = false };
+            var button = new Button { text = label, focusable = false };
             button.AddToClassList("action-button");
             button.AddToClassList("action-button--compact");
-            button.SetEnabled(enabled);
             container.Add(button);
+
+            if (enabled)
+            {
+                button.clicked += onClick;
+                return;
+            }
+
+            button.AddToClassList(UnavailableClass);
+            var why = new Label(UnavailableReason(label, reason));
+            why.AddToClassList("unavailable-reason");
+            why.style.display = DisplayStyle.None;
+            container.Add(why);
+
+            button.RegisterCallback<PointerEnterEvent>(_ => why.style.display = DisplayStyle.Flex);
+            button.RegisterCallback<PointerLeaveEvent>(_ => why.style.display = DisplayStyle.None);
+            button.clicked += () =>
+            {
+                why.style.display = DisplayStyle.Flex;
+                SoundBoard.Play(Sfx.Error);
+            };
+        }
+
+        public const string UnavailableClass = "action-button--unavailable";
+
+        /// <summary>Most specific first: game over, no AP, the caller's reason, then missing gold.</summary>
+        private string UnavailableReason(string label, string reason)
+        {
+            if (_session.IsGameOver) return HudText.Command(ActionResult.GameOver);
+            var player = _session.CurrentPlayer;
+            if (player.ActionPoints <= 0) return HudText.NoActionPointsReason;
+            if (reason != null) return reason;
+
+            var match = System.Text.RegularExpressions.Regex.Match(label, @"\((\d+)G\)");
+            if (match.Success && int.TryParse(match.Groups[1].Value, out int cost) && player.Gold < cost)
+            {
+                return HudText.NotEnoughGoldReason(cost, player.Gold);
+            }
+
+            return HudText.NotAvailableHere;
+        }
+
+        private string CellPlacementReason(int provinceId, ProvinceState province, int playerId)
+        {
+            if (_session.CanPlaceRebellionCell(provinceId, playerId)) return null;
+            if (province.OwnerId == ProvinceState.NeutralOwner) return HudText.CellNeedsOwner;
+            if (province.GetRebellionCell(playerId) != null) return HudText.AlreadyHasCell;
+            if (_session.CountRebelProvinces(playerId) >= _session.Config.AscensionProvinceThreshold)
+            {
+                return HudText.CellLimitReached;
+            }
+
+            return HudText.CellMustBeAdjacent;
         }
 
         private static string UnitIconClass(UnitType type) => type switch

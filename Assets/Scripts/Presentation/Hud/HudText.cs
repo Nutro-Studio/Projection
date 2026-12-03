@@ -227,6 +227,36 @@ namespace Presentation.Hud
         public static string AscendDescription(FactionType target) =>
             $"Your rebellion becomes a {Faction(target)} state: +10% VP and your rebels turn into regular units.";
 
+        // Why an action button is unavailable (shown under the greyed-out button).
+        public const string NoActionPointsReason = "No action points left. End your turn.";
+        public const string NotAvailableHere = "Not available here right now.";
+        public const string OnlyOwnProvince = "Only in a province you own.";
+        public const string AlreadyHasFort = "This province already has a fort.";
+        public const string ChurchNeedsPresence = "Needs your religious presence here. Consecrate first.";
+        public const string AlreadyHasChurch = "You already have a church here.";
+        public const string CellNeedsOwner = "Cells can only be hidden in a province someone owns.";
+        public const string AlreadyHasCell = "You already have a cell here.";
+        public const string CellLimitReached = "You already have the maximum number of cells.";
+        public const string CellMustBeAdjacent = "A new cell must be next to one of your cells.";
+        public const string InciteNeedsOwner = "There is no ruler to rebel against in a neutral province.";
+        public const string TraderNeedsPost = "Needs your province or your Trading Post.";
+        public const string TraderCap = "One Trader per Trading Post. Build another post first.";
+        public const string AlreadyHasPost = "This province already has a Trading Post.";
+        public const string PostTooClose = "Too close to one of your Trading Posts.";
+        public const string EmbargoedByThem = "This player has an embargo against you.";
+        public const string RaidNeedsEmbargo = "Declare an embargo on this Guild first.";
+        public const string TraderEscorted = "The trader is guarded by soldiers.";
+        public const string AlreadyHasPresence = "This province already has a religious presence.";
+        public const string NothingToConvert = "No enemy soldiers here to convert.";
+        public const string CaravanAlreadyMoved = "This caravan already moved this turn.";
+        public const string CaravanNeedsRoute = "Click at least one more province for the route.";
+        public const string CaravanNeedsPost = "The Trader must stand on a Trading Post.";
+        public const string NoReadyTrader = "No Trader here is ready this turn.";
+        public const string BuyoutFortified = "Fortified provinces can't be bought.";
+        public const string BuyoutNextToPost = "Not allowed next to your own Trading Post.";
+
+        public static string NotEnoughGoldReason(int cost, int gold) => $"Costs {cost}G, you have {gold}G.";
+
         public static string ShiftNeedsApNote() =>
             "Changing faction costs 1 AP. You have none left this turn, so only capitulation is available.";
 

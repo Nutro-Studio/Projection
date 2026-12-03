@@ -41,7 +41,11 @@ namespace Presentation.Audio
         {
             root.RegisterCallback<ClickEvent>(evt =>
             {
-                if (evt.target is Button button && button.enabledInHierarchy) Play(Sfx.Click);
+                if (evt.target is Button button && button.enabledInHierarchy
+                    && !button.ClassListContains("action-button--unavailable"))
+                {
+                    Play(Sfx.Click);
+                }
             }, TrickleDown.TrickleDown);
         }
 

@@ -489,3 +489,21 @@
     margin-top: 6px;
     margin-bottom: 8px;
 }
+
+/* Unavailable actions: look disabled but still react to hover/click to explain why. */
+.action-button--unavailable,
+.action-button--unavailable:hover,
+.action-button--unavailable:active {
+    background-image: url("../Art/Kenney/UI/buttonLong_grey.png");
+    -unity-background-image-tint-color: rgb(165, 160, 150);
+    color: rgb(62, 58, 52);
+}
+
+.unavailable-reason {
+    margin: 2px 4px 4px 4px;
+    padding: 0;
+    font-size: 13px;
+    white-space: normal;
+    -unity-font-style: italic;
+    color: rgb(150, 40, 28);
+}
