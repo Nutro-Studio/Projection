@@ -39,6 +39,7 @@ namespace Core.Simulation
         public bool IsGameOver;
 
         public event Action StateChanged;
+        public event Action<PlayerProfile> VictoryAchieved;
         public event Action<CombatReport> BattleResolved;
         public event Action<ConversionReport> ConversionResolved;
         public event Action<ProvinceState> ProvinceStateChanged;
@@ -145,9 +146,10 @@ namespace Core.Simulation
         {
             var player = Players[playerIndex];
             Players[playerIndex] = player with { VictoryPoints = Math.Max(0, player.VictoryPoints + amount) };
-            if (Players[playerIndex].VictoryPoints >= Config.VictoryPointsThreshold)
+            if (!IsGameOver && Players[playerIndex].VictoryPoints >= Config.VictoryPointsThreshold)
             {
                 IsGameOver = true;
+                VictoryAchieved?.Invoke(Players[playerIndex]);
             }
         }
 

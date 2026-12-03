@@ -32,6 +32,14 @@ namespace Presentation.Map
         {
             if (_interaction == null) return;
 
+            var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
+            {
+                _hud.ConfirmOrEndTurn();
+            }
+
+            if (_hud != null && _hud.IsCurrentPlayerAi) return;
+
             var mouse = Mouse.current;
             if (mouse != null)
             {
@@ -51,15 +59,7 @@ namespace Presentation.Map
                 }
             }
 
-            var keyboard = Keyboard.current;
-            if (keyboard == null) return;
-
-            if (keyboard.spaceKey.wasPressedThisFrame)
-            {
-                _hud.ConfirmOrEndTurn();
-            }
-
-            if (keyboard.escapeKey.wasPressedThisFrame)
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 _interaction.CancelTargeting();
             }

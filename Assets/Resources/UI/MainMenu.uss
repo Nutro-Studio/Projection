@@ -111,10 +111,17 @@
 }
 
 .player-name {
-    width: 120px;
+    width: 90px;
     padding: 0;
     color: var(--ink);
     -unity-font-style: bold;
+}
+
+.player-control-btn {
+    width: 74px;
+    margin-top: 0;
+    margin-right: 6px;
+    flex-shrink: 0;
 }
 
 .player-faction-btn {

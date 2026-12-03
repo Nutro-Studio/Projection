@@ -149,7 +149,7 @@ namespace Tests.Editor
             Assert.AreEqual(ActionResult.Ok, session.RunCaravan(new[] { 0, 1, 2 }));
             Assert.AreEqual(15, session.GetPlayer(GuildPlayer).Gold);
             Assert.AreEqual(12, session.GetPlayer(otherGuildPlayer).Gold);
-            Assert.AreEqual(3, session.GetPlayer(otherGuildPlayer).VictoryPoints);
+            Assert.AreEqual(2, session.GetPlayer(otherGuildPlayer).VictoryPoints);
         }
 
         [Test]
@@ -367,7 +367,7 @@ namespace Tests.Editor
 
             session.EndTurn();
 
-            Assert.AreEqual(8, session.GetPlayer(GuildPlayer).VictoryPoints);
+            Assert.AreEqual(4, session.GetPlayer(GuildPlayer).VictoryPoints);
         }
 
         [Test]

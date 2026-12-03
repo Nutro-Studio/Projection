@@ -31,6 +31,14 @@ namespace Presentation.Hud
             FactionType.Guilds
         };
 
+        private readonly List<bool> _playerIsAi = new()
+        {
+            false,
+            true,
+            true,
+            true
+        };
+
         private GameSpeed _selectedSpeed = GameSpeed.Normal;
         private int _mapSeed;
 
@@ -43,10 +51,25 @@ namespace Presentation.Hud
         private Button _epicButton;
         private TextField _seedInput;
 
+        private static bool _sceneHookRegistered;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsureAttachedInMainMenu()
         {
-            if (SceneManager.GetActiveScene().name != MainMenuSceneName) return;
+            if (!_sceneHookRegistered)
+            {
+                _sceneHookRegistered = true;
+                SceneManager.sceneLoaded += OnSceneLoaded;
+            }
+
+            AttachIfMainMenu(SceneManager.GetActiveScene());
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => AttachIfMainMenu(scene);
+
+        private static void AttachIfMainMenu(Scene scene)
+        {
+            if (scene.name != MainMenuSceneName) return;
 
             var existing = FindFirstObjectByType<MainMenuController>();
             if (existing != null) return;
@@ -145,6 +168,7 @@ namespace Presentation.Hud
                 if (GameLaunchSettings.CanAddFaction(_playerFactions, candidate))
                 {
                     _playerFactions.Add(candidate);
+                    _playerIsAi.Add(true);
                     RefreshPresetUi();
                     return;
                 }
@@ -157,6 +181,15 @@ namespace Presentation.Hud
             if (index < 0 || index >= _playerFactions.Count) return;
 
             _playerFactions.RemoveAt(index);
+            _playerIsAi.RemoveAt(index);
+            RefreshPresetUi();
+        }
+
+        private void TogglePlayerAi(int index)
+        {
+            if (index < 0 || index >= _playerIsAi.Count) return;
+
+            _playerIsAi[index] = !_playerIsAi[index];
             RefreshPresetUi();
         }
 
@@ -214,8 +247,19 @@ namespace Presentation.Hud
                 dot.AddToClassList("player-dot");
                 dot.style.backgroundColor = PlayerPalette.ForPlayerId(i + 1);
 
-                var label = new Label(i == 0 ? $"Player {i + 1} (You)" : $"Player {i + 1}");
+                var label = new Label($"Player {i + 1}");
                 label.AddToClassList("player-name");
+
+                bool isAi = i < _playerIsAi.Count && _playerIsAi[i];
+                var controlBtn = new Button(() => TogglePlayerAi(playerIndex))
+                {
+                    text = isAi ? "AI" : "Human",
+                    focusable = false
+                };
+                controlBtn.AddToClassList("action-button");
+                controlBtn.AddToClassList("action-button--compact");
+                controlBtn.AddToClassList("player-control-btn");
+                controlBtn.EnableInClassList("action-button--primary", !isAi);
 
                 var factionBtn = new Button(() => CyclePlayerFaction(playerIndex))
                 {
@@ -236,6 +280,7 @@ namespace Presentation.Hud
 
                 row.Add(dot);
                 row.Add(label);
+                row.Add(controlBtn);
                 row.Add(factionBtn);
                 row.Add(removeBtn);
                 _playersList.Add(row);
@@ -272,7 +317,8 @@ namespace Presentation.Hud
             GameLaunchSettings.PendingPreset = new GamePreset(
                 new List<FactionType>(_playerFactions),
                 _selectedSpeed,
-                seed);
+                seed,
+                new List<bool>(_playerIsAi));
 
             SceneManager.LoadScene(GameSceneName);
         }

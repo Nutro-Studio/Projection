@@ -100,6 +100,7 @@
             <ui:VisualElement class="card card--dark combat-card">
                 <ui:Label text="Victory" class="card-title" />
                 <ui:Label name="victory-label" class="card-text" />
+                <ui:Button name="victory-menu-button" text="Main Menu" class="action-button action-button--primary" focusable="false" />
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

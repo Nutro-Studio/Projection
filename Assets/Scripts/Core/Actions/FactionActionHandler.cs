@@ -372,7 +372,7 @@ namespace Core.Actions
 
         public ActionResult MartialLaw(int provinceId)
         {
-            var check = ValidatePresence(provinceId, _state.CurrentPlayer.Faction == FactionType.Militants);
+            var check = ValidatePresence(provinceId, _state.CurrentPlayer.Faction != FactionType.Guerrillas);
             if (check != ActionResult.Ok) return check;
 
             var province = _state.Provinces[provinceId];
@@ -404,7 +404,7 @@ namespace Core.Actions
 
         public ActionResult Inquisition(int provinceId, int? targetPlayerId = null)
         {
-            var check = ValidatePresence(provinceId, _state.CurrentPlayer.Faction == FactionType.Militants);
+            var check = ValidatePresence(provinceId, true);
             if (check != ActionResult.Ok) return check;
 
             var province = _state.Provinces[provinceId];
@@ -456,8 +456,7 @@ namespace Core.Actions
         public ActionResult CleanseProvince(int provinceId, int? targetPlayerId = null)
         {
             var player = _state.CurrentPlayer;
-            bool isLanded = player.Faction == FactionType.Militants || player.Faction == FactionType.Zealots;
-            var check = ValidatePresence(provinceId, isLanded);
+            var check = ValidatePresence(provinceId, true);
             if (check != ActionResult.Ok) return check;
 
             var province = _state.Provinces[provinceId];

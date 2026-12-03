@@ -109,6 +109,7 @@ namespace Core.Simulation
             _guildCommerce = new GuildCommerceHandler(_state, _movement, OnPossibleCrisisTrigger);
             _turnAndCrisis = new TurnAndCrisisHandler(_state, crisisDirector, rulesets, _guildCommerce);
             _diplomacy = new DiplomacyHandler(_state);
+            _state.VictoryAchieved += winner => _crisisDirector.CheckVictory(winner);
         }
 
         private void OnPossibleCrisisTrigger(int forcingPlayerId) =>

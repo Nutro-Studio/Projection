@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
+using Core.AI;
 using Core.Combat;
 using Core.Crisis;
 using Core.Board;
 using Core.Simulation;
+using Presentation.Config;
 using Presentation.Map;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace Presentation.Hud
@@ -18,6 +22,9 @@ namespace Presentation.Hud
         private HudInteraction _interaction;
         private ICrisisDirector _crisisDirector;
         private DiceRollView _diceRoll;
+        private HashSet<int> _aiPlayerIds = new();
+        private AiTurnController _aiController;
+        private float _aiStepTimer;
 
         private VisualElement _root;
         private VisualElement _playerFlag;
@@ -59,13 +66,24 @@ namespace Presentation.Hud
         private Label _banner;
         private VisualElement _victoryOverlay;
         private Label _victoryLabel;
+        private Button _victoryMenuButton;
         private float _bannerLeft;
 
-        public void Initialize(GameSession session, HudInteraction interaction, ICrisisDirector crisisDirector)
+        public bool IsCurrentPlayerAi =>
+            _session != null && _aiPlayerIds.Contains(_session.CurrentPlayer.PlayerId);
+
+        public void Initialize(
+            GameSession session,
+            HudInteraction interaction,
+            ICrisisDirector crisisDirector,
+            IEnumerable<int> aiPlayerIds = null)
         {
             _session = session;
             _interaction = interaction;
             _crisisDirector = crisisDirector;
+            _aiPlayerIds = aiPlayerIds != null ? new HashSet<int>(aiPlayerIds) : new HashSet<int>();
+            _aiController = new AiTurnController();
+            _aiStepTimer = 0.2f;
 
             BindElements(GetComponent<UIDocument>().rootVisualElement);
 
@@ -97,6 +115,7 @@ namespace Presentation.Hud
                 return;
             }
 
+            if (IsCurrentPlayerAi) return;
             _interaction.EndTurn();
         }
 
@@ -148,6 +167,7 @@ namespace Presentation.Hud
             _banner = root.Q<Label>("ruleset-banner");
             _victoryOverlay = root.Q<VisualElement>("victory-overlay");
             _victoryLabel = root.Q<Label>("victory-label");
+            _victoryMenuButton = root.Q<Button>("victory-menu-button");
             _diceRoll = new DiceRollView(root);
 
             _factionShiftButton.clicked += _interaction.ToggleShiftDialog;
@@ -159,6 +179,7 @@ namespace Presentation.Hud
             _moveFewerButton.clicked += _interaction.DecreaseUnitsToMove;
             _moveMoreButton.clicked += _interaction.IncreaseUnitsToMove;
             _endTurnButton.clicked += _interaction.EndTurn;
+            if (_victoryMenuButton != null) _victoryMenuButton.clicked += ReturnToMainMenu;
 
             _banner.style.display = DisplayStyle.None;
             _victoryOverlay.style.display = DisplayStyle.None;
@@ -181,6 +202,16 @@ namespace Presentation.Hud
                     _banner.style.display = DisplayStyle.None;
                 }
             }
+
+            if (!_session.IsGameOver && IsCurrentPlayerAi && !_diceRoll.IsVisible)
+            {
+                _aiStepTimer -= Time.deltaTime;
+                if (_aiStepTimer <= 0f)
+                {
+                    _aiStepTimer = _session.IsSetupComplete ? 0.25f : 0.15f;
+                    _aiController.ExecuteNextStep(_session);
+                }
+            }
         }
 
         private void Refresh()
@@ -188,13 +219,14 @@ namespace Presentation.Hud
             _interaction.SyncPendingTargeting();
 
             var player = _session.CurrentPlayer;
-            _playerLabel.text = HudText.Player(player);
+            bool isAi = IsCurrentPlayerAi;
+            _playerLabel.text = isAi ? $"{HudText.Player(player)} [AI]" : HudText.Player(player);
             _playerFlag.style.unityBackgroundImageTintColor = PlayerPalette.ForPlayerId(player.PlayerId);
             _apLabel.text = HudText.ActionPoints(player.ActionPoints, _session.Config.BaseActionPoints);
             _goldLabel.text = HudText.Gold(player.Gold);
             _vpLabel.text = HudText.VictoryPoints(player.VictoryPoints, _session.Config);
             _turnLabel.text = HudText.Turn(_session.TurnNumber);
-            _endTurnButton.SetEnabled(_session.IsSetupComplete && !_session.IsGameOver);
+            _endTurnButton.SetEnabled(_session.IsSetupComplete && !_session.IsGameOver && !isAi);
 
             RefreshShiftButton();
             RefreshDiplomacyButton();
@@ -203,6 +235,18 @@ namespace Presentation.Hud
             RefreshShiftDialog();
             RefreshDiplomacyDialog();
             RefreshStatus();
+
+            if (_session.IsGameOver && _victoryOverlay.style.display != DisplayStyle.Flex)
+            {
+                PlayerProfile winner = null;
+                for (int i = 0; i < _session.Players.Count; i++)
+                {
+                    var p = _session.Players[i];
+                    if (winner == null || p.VictoryPoints > winner.VictoryPoints) winner = p;
+                }
+
+                if (winner != null) ShowVictory(winner);
+            }
         }
 
         private void RefreshDiplomacyButton()
@@ -215,7 +259,7 @@ namespace Presentation.Hud
             int incomingOffers = _session.GetIncomingOpenBordersOfferProposerIds(_session.CurrentPlayer.PlayerId).Count;
             _diplomacyButton.text = incomingOffers > 0 ? $"Diplomacy ({incomingOffers})" : "Diplomacy";
             _diplomacyButton.EnableInClassList("action-button--primary", !_session.IsGameOver && !isGuerrilla && incomingOffers > 0);
-            _diplomacyButton.SetEnabled(!_session.IsGameOver && !isGuerrilla);
+            _diplomacyButton.SetEnabled(!_session.IsGameOver && !isGuerrilla && !IsCurrentPlayerAi);
         }
 
         private void RefreshShiftButton()
@@ -225,7 +269,7 @@ namespace Presentation.Hud
             if (!visible) return;
 
             bool anyShiftAvailable = HasAnyShiftOption();
-            _factionShiftButton.SetEnabled(!_session.IsGameOver && anyShiftAvailable);
+            _factionShiftButton.SetEnabled(!_session.IsGameOver && anyShiftAvailable && !IsCurrentPlayerAi);
             _factionShiftButton.EnableInClassList("action-button--primary", !_session.IsGameOver && anyShiftAvailable);
         }
 
@@ -244,6 +288,13 @@ namespace Presentation.Hud
 
         private void RefreshProvincePanel()
         {
+            if (IsCurrentPlayerAi && !_session.IsGameOver)
+            {
+                var p = _session.CurrentPlayer;
+                _statusLabel.text = $"AI Turn — P{p.PlayerId} ({HudText.Faction(p.Faction)})";
+                return;
+            }
+
             if (!_session.IsSetupComplete)
             {
                 _provincePanel.style.display = DisplayStyle.None;
@@ -413,12 +464,6 @@ namespace Presentation.Hud
                         HudText.BuyButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.UnitCost,
                         _interaction.BuyUnit);
-
-                    bool hasMilitantMilitary =
-                        _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary)
-                            .Count > 0;
-                    AddInquisitionButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitantMilitary);
-                    AddCleanseButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitantMilitary);
                     break;
 
                 case FactionType.Zealots:
@@ -444,11 +489,6 @@ namespace Presentation.Hud
                         && !province.HasChurchOwnedBy(player.PlayerId)
                         && player.Gold >= config.ChurchCost,
                         _interaction.BuildChurch);
-
-                    bool hasZealotMilitary =
-                        _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary)
-                            .Count > 0;
-                    AddCleanseButtonsIfApplicable(selectedProvinceId, hasAp && hasZealotMilitary);
                     break;
 
                 case FactionType.Guerrillas:
@@ -539,6 +579,11 @@ namespace Presentation.Hud
 
                     break;
             }
+
+            bool hasMilitary =
+                _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary).Count > 0;
+            AddInquisitionButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitary);
+            AddCleanseButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitary);
         }
 
         private void RefreshUnitPanel()
@@ -650,7 +695,7 @@ namespace Presentation.Hud
                         }
                     }
 
-                    if (player.Faction == FactionType.Militants)
+                    if (player.Faction != FactionType.Guerrillas)
                     {
                         bool hasOpenRebellion = false;
                         for (int i = 0; i < province.RebellionCells.Count; i++)
@@ -785,6 +830,11 @@ namespace Presentation.Hud
 
                     break;
             }
+
+            bool hasMilitary =
+                _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary).Count > 0;
+            AddInquisitionButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitary);
+            AddCleanseButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitary);
         }
 
         private void RefreshShiftDialog()
@@ -1168,6 +1218,13 @@ namespace Presentation.Hud
                 return;
             }
 
+            if (IsCurrentPlayerAi && !_session.IsGameOver)
+            {
+                var p = _session.CurrentPlayer;
+                _statusLabel.text = $"AI Turn — P{p.PlayerId} ({HudText.Faction(p.Faction)})";
+                return;
+            }
+
             if (!_session.IsSetupComplete)
             {
                 _statusLabel.text = HudText.SetupHint(_session.SetupPhase, _session.CurrentPlayer);
@@ -1194,6 +1251,12 @@ namespace Presentation.Hud
         {
             _victoryLabel.text = HudText.Victory(winner);
             _victoryOverlay.style.display = DisplayStyle.Flex;
+        }
+
+        private static void ReturnToMainMenu()
+        {
+            GameLaunchSettings.PendingPreset = null;
+            SceneManager.LoadScene("MainMenu");
         }
 
         private void OnDestroy()

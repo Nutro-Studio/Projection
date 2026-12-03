@@ -13,14 +13,29 @@ namespace Presentation.Config
     public sealed class GamePreset
     {
         public IReadOnlyList<FactionType> PlayerFactions { get; }
+        public IReadOnlyList<bool> PlayerIsAi { get; }
         public GameSpeed Speed { get; }
         public int MapSeed { get; }
 
-        public GamePreset(IReadOnlyList<FactionType> playerFactions, GameSpeed speed, int mapSeed)
+        public GamePreset(
+            IReadOnlyList<FactionType> playerFactions,
+            GameSpeed speed,
+            int mapSeed,
+            IReadOnlyList<bool> playerIsAi = null)
         {
             PlayerFactions = playerFactions;
             Speed = speed;
             MapSeed = mapSeed;
+            if (playerIsAi != null && playerIsAi.Count == playerFactions.Count)
+            {
+                PlayerIsAi = playerIsAi;
+            }
+            else
+            {
+                var defaults = new bool[playerFactions.Count];
+                for (int i = 1; i < defaults.Length; i++) defaults[i] = true;
+                PlayerIsAi = defaults;
+            }
         }
     }
 
@@ -36,9 +51,9 @@ namespace Presentation.Config
 
         public static (int ActionPoints, int VictoryPoints) GetSpeedValues(GameSpeed speed) => speed switch
         {
-            GameSpeed.Fast => (5, 35),
-            GameSpeed.Epic => (3, 75),
-            _ => (4, 50)
+            GameSpeed.Fast => (5, 85),
+            GameSpeed.Epic => (3, 220),
+            _ => (4, 140)
         };
 
         public static int GetMaxCountForFaction(FactionType faction) => faction switch

@@ -82,7 +82,16 @@ namespace Presentation
 
             impassableRenderer.Build(generatedMap.Seeds, generatedMap.Positions, _terrainTiles);
 
-            _hud.Initialize(session, interaction, crisisDirector);
+            var aiPlayerIds = new HashSet<int>();
+            if (preset?.PlayerIsAi != null)
+            {
+                for (int i = 0; i < players.Length && i < preset.PlayerIsAi.Count; i++)
+                {
+                    if (preset.PlayerIsAi[i]) aiPlayerIds.Add(players[i].PlayerId);
+                }
+            }
+
+            _hud.Initialize(session, interaction, crisisDirector, aiPlayerIds);
             _mapPresenter = new ProvinceMapPresenter(session, interaction, views, impassableRenderer);
 
             var cameraFramer = GetComponent<CameraFramer>() ?? gameObject.AddComponent<CameraFramer>();

@@ -237,9 +237,10 @@ namespace Core.Actions
 
             SynchronizeBoardAfterShift(shift, forcingPlayerId);
 
-            if (_state.Players[_state.CurrentPlayerIndex].VictoryPoints >= _state.Config.VictoryPointsThreshold)
+            if (!_state.IsGameOver && _state.Players[_state.CurrentPlayerIndex].VictoryPoints >= _state.Config.VictoryPointsThreshold)
             {
                 _state.IsGameOver = true;
+                _crisisDirector.CheckVictory(_state.Players[_state.CurrentPlayerIndex]);
             }
 
             if (_state.Players[_state.CurrentPlayerIndex].Faction != FactionType.Guilds)
@@ -1086,11 +1087,11 @@ namespace Core.Actions
         private int CalculateTurnEndVictoryPoints(PlayerProfile player, int controlledProvinces, int bankedGold) =>
             player.Faction switch
             {
-                FactionType.Militants => controlledProvinces / 2,
-                FactionType.Zealots => CountScoringPresenceProvinces(player.PlayerId),
-                FactionType.Guilds => _guildCommerce.CountOwnedTradingPosts(player.PlayerId)
-                                      + Math.Min(4, Math.Max(0, bankedGold) / 15)
-                                      + (_state.QualifyingCaravanRoutesThisTurn * 2),
+                FactionType.Militants => controlledProvinces / 3,
+                FactionType.Zealots => CountScoringPresenceProvinces(player.PlayerId) / 3,
+                FactionType.Guilds => (_guildCommerce.CountOwnedTradingPosts(player.PlayerId) / 2)
+                                      + Math.Min(2, Math.Max(0, bankedGold) / 25)
+                                      + _state.QualifyingCaravanRoutesThisTurn,
                 FactionType.Guerrillas => CountActiveRebellionProvinces(player.PlayerId),
                 _ => controlledProvinces * _state.Config.VictoryPointsPerProvince
             };

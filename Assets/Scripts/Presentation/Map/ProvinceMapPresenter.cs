@@ -53,6 +53,7 @@ namespace Presentation.Map
 
             _session.OnProvinceStateChanged += ShowProvince;
             _session.StateChanged += RefreshAllProvinces;
+            _session.StateChanged += ShowHighlights;
             _interaction.Changed += ShowHighlights;
         }
 
@@ -60,6 +61,7 @@ namespace Presentation.Map
         {
             _session.OnProvinceStateChanged -= ShowProvince;
             _session.StateChanged -= RefreshAllProvinces;
+            _session.StateChanged -= ShowHighlights;
             _interaction.Changed -= ShowHighlights;
 
             for (int i = 0; i < _settlementSprites.Length; i++)

@@ -416,8 +416,8 @@ namespace Tests.Editor
 
             session.EndTurn();
 
-            // 1 VP (own-realm Church) + 1 VP (1 Religious Presence token at upkeep) = 2 VP
-            Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
+            // 1 VP (own-realm Church) + floor(1 / 3) = 1 VP
+            Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
         }
 
         [Test]
@@ -1077,7 +1077,7 @@ namespace Tests.Editor
 
             Assert.AreEqual(ActionResult.NoMilitaryUnits, session.MartialLaw(AttackerHome));
             Assert.AreEqual(ActionResult.WrongFaction,
-                CreateSession(attackerFaction: FactionType.Zealots).MartialLaw(AttackerHome));
+                CreateSession(attackerFaction: FactionType.Guerrillas).MartialLaw(AttackerHome));
         }
 
         [Test]
@@ -1165,8 +1165,8 @@ namespace Tests.Editor
             Assert.AreEqual(ActionResult.Ok, session.Inquisition(DefenderHome));
             Assert.IsFalse(session.Provinces[DefenderHome].HasChurch);
             Assert.IsNull(session.Provinces[DefenderHome].PresenceToken);
-            // 1 VP (2 provinces / 2 at turn end) + 1 VP (Inquisition) = 2 VP
-            Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
+            // 0 VP (2 provinces / 3 at turn end) + 1 VP (Inquisition) = 1 VP
+            Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
         }
 
         [Test]
@@ -1794,21 +1794,24 @@ namespace Tests.Editor
                 new PlayerProfile(Attacker, FactionType.Zealots, 20, 0, new List<UnitInstance>()),
                 new PlayerProfile(Defender, FactionType.Militants, 20, 0, new List<UnitInstance>())
             };
-            // 0 (Zealot own, Church) - 1 (Militant, Presence: adj to 0, scores!) - 2 (Militant) - 3 (Militant, isolated Presence: does NOT score!)
+            // 0 (Zealot own, Church) - 1 (Militant, Presence: adj to 0, scores!) - 2 (Zealot own, Presence: scores!)
+            // - 3 (Militant) - 4 (Militant, isolated Presence: does NOT score!)
             var provinces = new[]
             {
                 new ProvinceState(0, "Z0", false, new[] { 1 }, Attacker, new List<UnitInstance>(),
                     churchOwnerId: Attacker, presenceToken: new ReligiousPresenceToken(Attacker)),
                 new ProvinceState(1, "M0", false, new[] { 0, 2 }, Defender, new List<UnitInstance>(),
                     presenceToken: new ReligiousPresenceToken(Attacker)),
-                new ProvinceState(2, "M1", false, new[] { 1, 3 }, Defender, new List<UnitInstance>()),
-                new ProvinceState(3, "M2", false, new[] { 2 }, Defender, new List<UnitInstance>(),
+                new ProvinceState(2, "Z1", false, new[] { 1, 3 }, Attacker, new List<UnitInstance>(),
+                    presenceToken: new ReligiousPresenceToken(Attacker)),
+                new ProvinceState(3, "M1", false, new[] { 2, 4 }, Defender, new List<UnitInstance>()),
+                new ProvinceState(4, "M2", false, new[] { 3 }, Defender, new List<UnitInstance>(),
                     presenceToken: new ReligiousPresenceToken(Attacker))
             };
             var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
             session.EndTurn();
-            // Only provinces 0 and 1 score (+2 VP); isolated province 3 does not score
-            Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
+            // 3 connected scoring provinces (0, 1, 2) -> floor(3 / 3) = 1 VP; isolated province 4 does not score
+            Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
         }
 
         [Test]
@@ -1842,6 +1845,165 @@ namespace Tests.Editor
             Assert.AreEqual(ActionResult.Ok, session.PlaceFreeGuerrillaUnit(1));
             Assert.IsFalse(session.IsAwaitingFreeGuerrillaUnitSelection);
             Assert.AreEqual(1, session.GetUnitsForPlayer(1, Attacker, UnitType.RegularMilitary).Count);
+        }
+
+        [Test]
+        public void VictoryAchievedEvent_FiresImmediatelyWhenMidTurnActionReachesThreshold()
+        {
+            var config = GameBalanceConfig.Default.WithSpeed(4, 5);
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Militants, 20, 4, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Zealots, 20, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "M0", false, new[] { 1 }, Attacker, new List<UnitInstance>()),
+                new ProvinceState(1, "Z0", false, new[] { 0 }, Defender, new List<UnitInstance>())
+            };
+
+            var rulesets = TestSessionFactory.CreateRulesets();
+            var dice = new ScriptedDiceRoller();
+            var combat = new RootCombatService(dice);
+            var director = new CrisisDirector(rulesets, config);
+            var session = new GameSession(combat, director, rulesets, dice, players, provinces, false, config);
+
+            PlayerProfile winner = null;
+            director.OnVictoryAchieved += p => winner = p;
+
+            // BuildFort grants +1 VP -> reaches 5/5 VP mid-turn and fires OnVictoryAchieved
+            Assert.AreEqual(ActionResult.Ok, session.BuildFort(0));
+            Assert.IsTrue(session.IsGameOver);
+            Assert.IsNotNull(winner);
+            Assert.AreEqual(Attacker, winner.PlayerId);
+        }
+
+        [Test]
+        public void AnyMilitaryUnit_AndSecondZealot_CanPerformHostileActionsAgainstZealots()
+        {
+            const int zeolotTarget = 10;
+            const int secondZealot = 11;
+            const int guildPlayer = 12;
+            const int guerrillaPlayer = 13;
+
+            var players = new[]
+            {
+                new PlayerProfile(guildPlayer, FactionType.Guilds, 20, 0, new List<UnitInstance>(), ActionPoints: 6),
+                new PlayerProfile(guerrillaPlayer, FactionType.Guerrillas, 20, 0, new List<UnitInstance>(), ActionPoints: 6),
+                new PlayerProfile(secondZealot, FactionType.Zealots, 20, 0, new List<UnitInstance>(), ActionPoints: 6),
+                new PlayerProfile(zeolotTarget, FactionType.Zealots, 20, 0, new List<UnitInstance>(), ActionPoints: 6)
+            };
+
+            var units = new List<UnitInstance>
+            {
+                new(1, guildPlayer, FactionType.Guilds, UnitType.RegularMilitary, 1, 1),
+                new(2, guerrillaPlayer, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
+                new(3, secondZealot, FactionType.Zealots, UnitType.RegularMilitary, 1, 1),
+                new(4, zeolotTarget, FactionType.Zealots, UnitType.Missionary, 1, 1),
+                new(5, zeolotTarget, FactionType.Zealots, UnitType.RegularMilitary, 1, 1)
+            };
+
+            var provinces = new[]
+            {
+                new ProvinceState(
+                    0, "Disputed", false, new[] { 1 }, zeolotTarget, units,
+                    churchOwnerIds: new[] { zeolotTarget },
+                    presenceTokens: new[] { new ReligiousPresenceToken(zeolotTarget) },
+                    rebellionCells: null,
+                    tradingPostOwnerIds: null),
+                new ProvinceState(
+                    1, "Other", false, new[] { 0 }, guildPlayer,
+                    new List<UnitInstance>
+                    {
+                        new(6, guildPlayer, FactionType.Guilds, UnitType.RegularMilitary, 1, 1),
+                        new(7, secondZealot, FactionType.Zealots, UnitType.RegularMilitary, 1, 1)
+                    },
+                    churchOwnerIds: null,
+                    presenceTokens: new[] { new ReligiousPresenceToken(zeolotTarget) },
+                    rebellionCells: null,
+                    tradingPostOwnerIds: null)
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+
+            // 1. Guild military can Inquisition & Cleanse Zealot target
+            Assert.AreEqual(ActionResult.Ok, session.Inquisition(0, zeolotTarget));
+            Assert.IsFalse(session.Provinces[0].HasChurchOwnedBy(zeolotTarget));
+            Assert.AreEqual(ActionResult.Ok, session.CleanseProvince(1, zeolotTarget));
+            Assert.IsFalse(session.Provinces[1].HasPresenceOwnedBy(zeolotTarget));
+
+            // End Guild turn -> Guerrilla turn
+            session.EndTurn();
+            // 2. Guerrilla military can AttackMissionaries & InitiateBattle against Zealot
+            Assert.AreEqual(ActionResult.Ok, session.AttackMissionaries(0, zeolotTarget));
+            Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(0, zeolotTarget));
+
+            // Restore Zealot church, presence & missionary for 2nd Zealot test
+            session.EndTurn(); // -> secondZealot
+            session.EndTurn(); // -> zeolotTarget
+            Assert.AreEqual(ActionResult.Ok, session.BuildChurch(0));
+            Assert.AreEqual(ActionResult.Ok, session.BuyMissionary(0));
+            session.EndTurn(); // -> guild
+            session.EndTurn(); // -> guerrilla
+            session.EndTurn(); // -> secondZealot
+
+            // 3. Second Zealot can Inquisition and AttackMissionaries against rival Zealot
+            Assert.AreEqual(ActionResult.Ok, session.Inquisition(0, zeolotTarget));
+            Assert.IsFalse(session.Provinces[0].HasChurchOwnedBy(zeolotTarget));
+            Assert.AreEqual(ActionResult.Ok, session.AttackMissionaries(0, zeolotTarget));
+        }
+
+        [Test]
+        public void AllLandedFactions_CanSuppressOpenRebellion_WithMartialLaw()
+        {
+            const int zealotId = 10;
+            const int guildId = 11;
+            const int guerrillaId = 12;
+
+            var players = new[]
+            {
+                new PlayerProfile(zealotId, FactionType.Zealots, 20, 0, new List<UnitInstance>(), ActionPoints: 4),
+                new PlayerProfile(guildId, FactionType.Guilds, 20, 0, new List<UnitInstance>(), ActionPoints: 4),
+                new PlayerProfile(guerrillaId, FactionType.Guerrillas, 20, 0, new List<UnitInstance>(), ActionPoints: 4)
+            };
+
+            var provinces = new[]
+            {
+                new ProvinceState(
+                    0, "ZealotLand", false, new[] { 1 }, zealotId,
+                    new List<UnitInstance> { new(1, zealotId, FactionType.Zealots, UnitType.RegularMilitary, 1, 1) },
+                    churchOwnerIds: new[] { zealotId },
+                    presenceTokens: new[] { new ReligiousPresenceToken(zealotId) },
+                    rebellionCells: new[] { new RebellionCell(guerrillaId, isOpenRebellion: true) },
+                    tradingPostOwnerIds: null),
+                new ProvinceState(
+                    1, "GuildLand1", false, new[] { 0, 2 }, guildId,
+                    new List<UnitInstance>
+                    {
+                        new(2, guildId, FactionType.Guilds, UnitType.RegularMilitary, 1, 1),
+                        new(3, guildId, FactionType.Guilds, UnitType.Trader, 1, 1)
+                    },
+                    churchOwnerIds: null,
+                    presenceTokens: null,
+                    rebellionCells: new[] { new RebellionCell(guerrillaId, isOpenRebellion: true) },
+                    tradingPostOwnerIds: new[] { guildId }),
+                new ProvinceState(
+                    2, "GuildLand2", false, new[] { 1 }, guildId,
+                    new List<UnitInstance>(),
+                    churchOwnerIds: null,
+                    presenceTokens: null,
+                    rebellionCells: null,
+                    tradingPostOwnerIds: new[] { guildId })
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+
+            Assert.AreEqual(ActionResult.Ok, session.MartialLaw(0));
+            Assert.AreEqual(0, session.Provinces[0].RebellionCells.Count);
+
+            session.EndTurn(); // -> Guild
+            Assert.AreEqual(ActionResult.Ok, session.MartialLaw(1));
+            Assert.AreEqual(0, session.Provinces[1].RebellionCells.Count);
         }
     }
 }

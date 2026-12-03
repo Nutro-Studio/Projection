@@ -389,7 +389,7 @@ namespace Core.Actions
                         _state.AddGold(destOwnerIdx, share);
                         if (_state.Players[destOwnerIdx].Faction == FactionType.Guilds)
                         {
-                            _state.AddVictoryPoints(destOwnerIdx, 2);
+                            _state.AddVictoryPoints(destOwnerIdx, 1);
                         }
                     }
                 }
