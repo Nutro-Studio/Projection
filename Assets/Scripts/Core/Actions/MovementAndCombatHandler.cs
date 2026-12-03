@@ -69,6 +69,9 @@ namespace Core.Actions
                 from, _state.CurrentPlayer.PlayerId, command.SelectedUnitIds, out var movers, out var stayers);
             if (selection != ActionResult.Ok) return selection;
 
+            var entryCheck = ValidateProvinceEntry(to, movers);
+            if (entryCheck != ActionResult.Ok) return entryCheck;
+
             _state.SetProvince(from.WithUnits(stayers));
             _state.SetProvince(to.WithUnits(Concat(to.Units, movers)));
             _state.SpendActionPoint();
@@ -92,6 +95,19 @@ namespace Core.Actions
             var defender = _state.GetPlayer(defenderPlayerId);
             if (defender == null) return ActionResult.InvalidBattleTarget;
 
+            if (attacker.Faction != FactionType.Guerrillas && defender.Faction != FactionType.Guerrillas)
+            {
+                if (_state.HasOpenBorders(attacker.PlayerId, defenderPlayerId))
+                {
+                    return ActionResult.OpenBordersActive;
+                }
+
+                if (!_state.AreAtWar(attacker.PlayerId, defenderPlayerId))
+                {
+                    return ActionResult.NotAtWar;
+                }
+            }
+
             var province = _state.Provinces[provinceId];
             if (ProvinceVisibility.IsGuerrillaHiddenInProvince(
                     province, defenderPlayerId, defender.Faction, attacker.PlayerId, attacker.Faction))
@@ -110,9 +126,11 @@ namespace Core.Actions
             bool defenderHasFort = province.HasFort && province.OwnerId == defenderPlayerId;
             bool receivesFortBonus = _rulesets.TryGetValue(defender.Faction, out var ruleset)
                                      && ruleset.ReceivesFortificationBonus;
+            int adjacentForts = defenderHasFort ? CountAdjacentOwnedForts(province, defenderPlayerId) : 0;
 
             var result = _combatService.ResolveBattle(
-                new CombatContext(attackers, defenders, defenderHasFort, receivesFortBonus));
+                new CombatContext(attackers, defenders, defenderHasFort, receivesFortBonus,
+                    DefenderAdjacentFortCount: adjacentForts));
 
             var bystanders = new List<UnitInstance>(province.Units.Count);
             for (int i = 0; i < province.Units.Count; i++)
@@ -135,10 +153,9 @@ namespace Core.Actions
                 updatedUnits = Concat(updatedUnits, result.SurvivingDefenders);
             }
 
-            // If an embargoed Guild escort is completely wiped out, raid one co-located Guild Trader.
+            // If a Guild escort is completely wiped out, raid one co-located Guild Trader.
             if (defender.Faction == FactionType.Guilds
-                && result.SurvivingDefenders.Count == 0
-                && _state.ActiveEmbargoes.Contains((attacker.PlayerId, defenderPlayerId)))
+                && result.SurvivingDefenders.Count == 0)
             {
                 for (int i = 0; i < updatedUnits.Count; i++)
                 {
@@ -198,6 +215,13 @@ namespace Core.Actions
 
             var defender = _state.GetPlayer(defenderPlayerId);
             if (defender == null) return ActionResult.InvalidBattleTarget;
+
+            if (attacker.Faction != FactionType.Guerrillas
+                && defender.Faction != FactionType.Guerrillas
+                && _state.HasOpenBorders(attacker.PlayerId, defenderPlayerId))
+            {
+                return ActionResult.OpenBordersActive;
+            }
 
             var province = _state.Provinces[provinceId];
             var attackers = GetUnitsForPlayer(provinceId, attacker.PlayerId, UnitType.RegularMilitary);
@@ -298,6 +322,53 @@ namespace Core.Actions
             }
 
             return movers.Count == selectedUnitIds.Count ? ActionResult.Ok : ActionResult.InvalidUnitSelection;
+        }
+
+        private ActionResult ValidateProvinceEntry(ProvinceState targetProvince, IReadOnlyList<UnitInstance> movers)
+        {
+            int moverId = _state.CurrentPlayer.PlayerId;
+            bool hasMilitary = false;
+            bool hasTrader = false;
+
+            for (int i = 0; i < movers.Count; i++)
+            {
+                if (movers[i].Type == UnitType.RegularMilitary) hasMilitary = true;
+                else if (movers[i].Type == UnitType.Trader) hasTrader = true;
+            }
+
+            if (hasMilitary && !_state.CanMilitaryEnter(moverId, targetProvince.OwnerId))
+            {
+                return ActionResult.BordersClosed;
+            }
+
+            if (hasTrader
+                && targetProvince.OwnerId != ProvinceState.NeutralOwner
+                && targetProvince.OwnerId != moverId)
+            {
+                if (_state.AreAtWar(moverId, targetProvince.OwnerId))
+                {
+                    return ActionResult.AlreadyAtWar;
+                }
+
+                if (_state.HasEmbargoBetween(moverId, targetProvince.OwnerId))
+                {
+                    return ActionResult.TargetEmbargoed;
+                }
+            }
+
+            return ActionResult.Ok;
+        }
+
+        private int CountAdjacentOwnedForts(ProvinceState province, int ownerId)
+        {
+            int count = 0;
+            for (int i = 0; i < province.Neighbours.Count; i++)
+            {
+                var neighbour = _state.Provinces[province.Neighbours[i]];
+                if (neighbour.OwnerId == ownerId && neighbour.HasFort) count++;
+            }
+
+            return count;
         }
 
         private static bool Contains(IReadOnlyList<int> ids, int id)

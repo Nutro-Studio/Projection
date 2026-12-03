@@ -267,13 +267,6 @@
     margin-top: 6px;
 }
 
-.top-shift-button {
-    margin-top: 0;
-    margin-right: 16px;
-    padding-left: 12px;
-    padding-right: 12px;
-}
-
 .shift-card {
     width: 360px;
 }
@@ -297,6 +290,12 @@
     height: 34px;
     margin-top: 5px;
     font-size: 14px;
+}
+
+.top-shift-button {
+    margin: 0 16px 0 0;
+    padding-left: 12px;
+    padding-right: 12px;
 }
 
 .action-button:hover {
@@ -433,4 +432,69 @@
 .combat-summary {
     margin-top: 6px;
     margin-bottom: 8px;
+}
+
+.diplomacy-card {
+    width: 440px;
+}
+
+.diplomacy-scroll {
+    max-height: 360px;
+    margin-top: 6px;
+}
+
+.diplomacy-player-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    border-width: 1px;
+    border-color: rgba(244, 232, 206, 0.25);
+    border-radius: 6px;
+    background-color: rgba(244, 232, 206, 0.08);
+}
+
+.diplomacy-player-row:hover {
+    background-color: rgba(244, 232, 206, 0.2);
+    border-color: rgba(255, 214, 92, 0.65);
+}
+
+.diplomacy-player-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.diplomacy-player-name {
+    flex-grow: 1;
+    color: var(--cream);
+    font-size: 15px;
+    -unity-font-style: bold;
+    padding: 0;
+    margin: 0;
+}
+
+.diplomacy-player-status {
+    font-size: 13px;
+    -unity-font-style: bold;
+    padding: 0;
+    margin: 0;
+}
+
+.diplomacy-status--neutral {
+    color: rgb(200, 196, 186);
+}
+
+.diplomacy-status--open-borders {
+    color: rgb(132, 224, 152);
+}
+
+.diplomacy-status--embargo {
+    color: rgb(245, 190, 96);
+}
+
+.diplomacy-status--war {
+    color: rgb(240, 112, 102);
 }

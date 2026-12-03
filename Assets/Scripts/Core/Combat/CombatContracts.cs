@@ -34,7 +34,8 @@ namespace Core.Combat
         IReadOnlyList<UnitInstance> Defenders,
         bool DefenderHasFort,
         bool DefenderReceivesFortBonus,
-        bool DefenderDealsNoDamage = false
+        bool DefenderDealsNoDamage = false,
+        int DefenderAdjacentFortCount = 0
     );
 
     public record CombatResult(

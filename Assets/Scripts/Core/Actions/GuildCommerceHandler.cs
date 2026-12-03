@@ -11,6 +11,7 @@ namespace Core.Actions
         private readonly GameSessionState _state;
         private readonly MovementAndCombatHandler _movement;
         private readonly Action<int> _onPossibleCrisisTrigger;
+        private Action _onEvaluateGuildRecovery;
 
         public GuildCommerceHandler(
             GameSessionState state,
@@ -21,6 +22,8 @@ namespace Core.Actions
             _movement = movement;
             _onPossibleCrisisTrigger = onPossibleCrisisTrigger;
         }
+
+        public void SetEvaluateRecoveryCallback(Action callback) => _onEvaluateGuildRecovery = callback;
 
         public ActionResult BuyTrader(int provinceId)
         {
@@ -64,6 +67,24 @@ namespace Core.Actions
             var province = _state.Provinces[provinceId];
             var player = _state.CurrentPlayer;
 
+            if (province.OwnerId == ProvinceState.NeutralOwner)
+            {
+                return ActionResult.NeutralProvince;
+            }
+
+            if (province.OwnerId != player.PlayerId)
+            {
+                if (_state.AreAtWar(player.PlayerId, province.OwnerId))
+                {
+                    return ActionResult.AlreadyAtWar;
+                }
+
+                if (_state.HasEmbargoBetween(player.PlayerId, province.OwnerId))
+                {
+                    return ActionResult.TargetEmbargoed;
+                }
+            }
+
             if (province.HasTradingPostOwnedBy(player.PlayerId)) return ActionResult.AlreadyBuilt;
             if (ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, provinceId, player.PlayerId))
             {
@@ -97,7 +118,10 @@ namespace Core.Actions
             for (int i = 0; i < units.Count; i++)
             {
                 var u = units[i];
-                if (u.OwnerPlayerId == playerId && u.Type == UnitType.Trader && _state.ActiveCaravans.ContainsKey(u.Id))
+                if (u.OwnerPlayerId == playerId
+                    && u.Type == UnitType.Trader
+                    && _state.ActiveCaravans.TryGetValue(u.Id, out var route)
+                    && !HasLostDestination(route))
                 {
                     return true;
                 }
@@ -105,6 +129,29 @@ namespace Core.Actions
 
             return false;
         }
+
+        public bool HasCaravanNeedingReassignment(int provinceId, int playerId)
+        {
+            var units = _state.Provinces[provinceId].Units;
+            for (int i = 0; i < units.Count; i++)
+            {
+                var u = units[i];
+                if (u.OwnerPlayerId == playerId
+                    && u.Type == UnitType.Trader
+                    && _state.ActiveCaravans.TryGetValue(u.Id, out var route)
+                    && HasLostDestination(route))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool HasLostDestination(GameSessionState.ActiveCaravanRoute route) =>
+            route != null
+            && route.Path.Count > 0
+            && !_state.Provinces[route.Path[route.Path.Count - 1]].HasTradingPost;
 
         public IReadOnlyList<int> GetAssignedCaravanPath(int provinceId, int playerId)
         {
@@ -136,19 +183,29 @@ namespace Core.Actions
                 return ActionResult.InvalidCaravanPath;
             }
 
-            if (!_state.Provinces[originId].HasTradingPost || !_state.Provinces[destId].HasTradingPost)
+            if (!_state.Provinces[destId].HasTradingPost)
             {
                 return ActionResult.InvalidCaravanPath;
             }
 
             var origin = _state.Provinces[originId];
             int traderIndex = -1;
+            GameSessionState.ActiveCaravanRoute existingRoute = null;
             for (int i = 0; i < origin.Units.Count; i++)
             {
                 var u = origin.Units[i];
                 if (u.OwnerPlayerId == playerId && u.Type == UnitType.Trader && !u.HasActed)
                 {
-                    if (_state.ActiveCaravans.ContainsKey(u.Id)) return ActionResult.CaravanAlreadyAssigned;
+                    if (_state.ActiveCaravans.TryGetValue(u.Id, out var activeRoute))
+                    {
+                        if (!HasLostDestination(activeRoute)) return ActionResult.CaravanAlreadyAssigned;
+                        existingRoute = activeRoute;
+                    }
+                    else if (!_state.Provinces[originId].HasTradingPost)
+                    {
+                        return ActionResult.InvalidCaravanPath;
+                    }
+
                     traderIndex = i;
                     break;
                 }
@@ -166,8 +223,24 @@ namespace Core.Actions
                 if (!_state.Provinces[prevId].IsAdjacentTo(nextId)) return ActionResult.NotAdjacent;
             }
 
+            var embargoCheck = ValidateCaravanEmbargo(path, playerId);
+            if (embargoCheck != ActionResult.Ok) return embargoCheck;
+
             var trader = origin.Units[traderIndex];
-            var route = new GameSessionState.ActiveCaravanRoute(trader.Id, new List<int>(path), 0);
+            int priorTraversedCount = 0;
+            List<int> priorProvinces = null;
+            if (existingRoute != null)
+            {
+                priorTraversedCount = existingRoute.PriorTraversedCount + existingRoute.CurrentStepIndex;
+                priorProvinces = new List<int>(existingRoute.PriorProvinces);
+                for (int s = 0; s < existingRoute.CurrentStepIndex && s < existingRoute.Path.Count; s++)
+                {
+                    priorProvinces.Add(existingRoute.Path[s]);
+                }
+            }
+
+            var route = new GameSessionState.ActiveCaravanRoute(
+                trader.Id, new List<int>(path), 0, priorTraversedCount, priorProvinces);
             return StepCaravanRoute(route, isInitialAssignment: true);
         }
 
@@ -192,12 +265,19 @@ namespace Core.Actions
             }
 
             if (route == null) return ActionResult.NoTrader;
+            if (HasLostDestination(route)) return ActionResult.InvalidCaravanPath;
             return StepCaravanRoute(route, isInitialAssignment: false);
         }
 
         private ActionResult StepCaravanRoute(GameSessionState.ActiveCaravanRoute route, bool isInitialAssignment)
         {
             int playerId = _state.CurrentPlayer.PlayerId;
+            if (!isInitialAssignment)
+            {
+                var embargoCheck = ValidateCaravanEmbargo(route.Path, playerId);
+                if (embargoCheck != ActionResult.Ok) return embargoCheck;
+            }
+
             int currentProvinceId = route.Path[route.CurrentStepIndex];
             int targetStepIndex = Math.Min(route.Path.Count - 1, route.CurrentStepIndex + 2);
 
@@ -271,31 +351,19 @@ namespace Core.Actions
             if (route.CurrentStepIndex >= route.Path.Count - 1)
             {
                 _state.ActiveCaravans.Remove(route.TraderUnitId);
-                int traversedCount = route.Path.Count - 1;
+                int traversedCount = route.PriorTraversedCount + (route.Path.Count - 1);
                 int extraPosts = Math.Max(0, CountOwnedTradingPosts(playerId) - _state.Config.StartingTradingPostCount);
                 int gainPerProvince = _state.Config.CaravanBaseGainPerProvince + (extraPosts / 2);
                 int routeProfit = traversedCount * gainPerProvince;
 
+                for (int step = 0; step < route.PriorProvinces.Count; step++)
+                {
+                    routeProfit += AccumulateProvincePostBonus(_state.Provinces[route.PriorProvinces[step]], playerId);
+                }
+
                 for (int step = 0; step < route.Path.Count; step++)
                 {
-                    var p = _state.Provinces[route.Path[step]];
-                    for (int tp = 0; tp < p.TradingPostOwnerIds.Count; tp++)
-                    {
-                        int tpOwnerId = p.TradingPostOwnerIds[tp];
-                        if (tpOwnerId == playerId)
-                        {
-                            routeProfit += 1;
-                        }
-                        else
-                        {
-                            routeProfit += 2;
-                            int postOwnerIdx = _state.IndexOfPlayer(tpOwnerId);
-                            if (postOwnerIdx >= 0)
-                            {
-                                _state.AddVictoryPoints(postOwnerIdx, 1);
-                            }
-                        }
-                    }
+                    routeProfit += AccumulateProvincePostBonus(_state.Provinces[route.Path[step]], playerId);
                 }
 
                 var destProvince = _state.Provinces[route.Path[route.Path.Count - 1]];
@@ -322,6 +390,25 @@ namespace Core.Actions
                         {
                             _state.AddVictoryPoints(destOwnerIdx, 2);
                         }
+                    }
+                }
+
+                if (TryGetSingleRealmOwner(route.PriorProvinces, route.Path, out int singleRealmOwnerId))
+                {
+                    if (singleRealmOwnerId == playerId)
+                    {
+                        if (_state.IsEmbargoedByAny(playerId))
+                        {
+                            int penalty = (routeProfit * _state.Config.EmbargoedOwnRealmProfitPenaltyPercent) / 100;
+                            routeProfit -= penalty;
+                        }
+                    }
+                    else
+                    {
+                        int realmShare = (routeProfit * _state.Config.SingleRealmCaravanSharePercent) / 100;
+                        routeProfit -= realmShare;
+                        int realmOwnerIdx = _state.IndexOfPlayer(singleRealmOwnerId);
+                        if (realmOwnerIdx >= 0) _state.AddGold(realmOwnerIdx, realmShare);
                     }
                 }
 
@@ -363,34 +450,21 @@ namespace Core.Actions
             return cost;
         }
 
-        public ActionResult DeclareEmbargo(int guildPlayerId)
+        public ActionResult RaidCaravan(int provinceId, int guildPlayerId)
         {
             if (_state.IsGameOver) return ActionResult.GameOver;
             if (_state.CurrentPlayer.ActionPoints <= 0) return ActionResult.NoActionPoints;
 
             var guild = _state.GetPlayer(guildPlayerId);
-            if (guild == null || guild.Faction != FactionType.Guilds || guildPlayerId == _state.CurrentPlayer.PlayerId)
+            if (guild == null || guildPlayerId == _state.CurrentPlayer.PlayerId)
             {
                 return ActionResult.InvalidBattleTarget;
             }
 
-            if (!_state.ActiveEmbargoes.Add((_state.CurrentPlayer.PlayerId, guildPlayerId)))
+            if (_state.CurrentPlayer.Faction != FactionType.Guerrillas
+                && !_state.AreAtWar(_state.CurrentPlayer.PlayerId, guildPlayerId))
             {
-                return ActionResult.AlreadyBuilt;
-            }
-
-            _state.SpendActionPoint();
-            _state.NotifyStateChanged();
-            return ActionResult.Ok;
-        }
-
-        public ActionResult RaidCaravan(int provinceId, int guildPlayerId)
-        {
-            if (_state.IsGameOver) return ActionResult.GameOver;
-            if (_state.CurrentPlayer.ActionPoints <= 0) return ActionResult.NoActionPoints;
-            if (!_state.ActiveEmbargoes.Contains((_state.CurrentPlayer.PlayerId, guildPlayerId)))
-            {
-                return ActionResult.NotEmbargoed;
+                return ActionResult.NotAtWar;
             }
 
             if (IndexOfPlayerUnitType(_state.Provinces[provinceId].Units, _state.CurrentPlayer.PlayerId,
@@ -436,9 +510,14 @@ namespace Core.Actions
                 return ActionResult.InvalidBattleTarget;
             }
 
-            if (_state.ActiveEmbargoes.Contains((province.OwnerId, player.PlayerId)))
+            if (_state.IsEmbargoedBy(province.OwnerId, player.PlayerId))
             {
                 return ActionResult.TargetEmbargoed;
+            }
+
+            if (_state.HasOpenBorders(player.PlayerId, province.OwnerId))
+            {
+                return ActionResult.OpenBordersActive;
             }
 
             if (province.HasFort) return ActionResult.ProvinceFortified;
@@ -507,11 +586,17 @@ namespace Core.Actions
                 return ActionResult.InvalidBattleTarget;
             int sourceIdx = _state.IndexOfPlayer(sourcePlayerId);
             if (sourceIdx < 0) return ActionResult.InvalidBattleTarget;
-            if (_state.ActiveEmbargoes.Contains((sourcePlayerId, player.PlayerId)))
+            if (_state.IsEmbargoedBy(sourcePlayerId, player.PlayerId))
                 return ActionResult.TargetEmbargoed;
             if (player.Gold < goldPrice) return ActionResult.NotEnoughGold;
 
             var province = _state.Provinces[provinceId];
+            if (province.OwnerId != ProvinceState.NeutralOwner
+                && province.OwnerId != player.PlayerId
+                && !_state.HasOpenBorders(player.PlayerId, province.OwnerId))
+            {
+                return ActionResult.BordersClosed;
+            }
             if (ProvinceVisibility.IsGuerrillaHiddenInProvince(
                     province, sourcePlayerId, _state.Players[sourceIdx].Faction, player.PlayerId, player.Faction))
             {
@@ -575,6 +660,101 @@ namespace Core.Actions
             return count;
         }
 
+        private ActionResult ValidateCaravanEmbargo(IReadOnlyList<int> path, int guildPlayerId)
+        {
+            var routeOwners = new List<int>();
+            for (int i = 0; i < path.Count; i++)
+            {
+                int ownerId = _state.Provinces[path[i]].OwnerId;
+                if (ownerId == ProvinceState.NeutralOwner) continue;
+
+                if (ownerId != guildPlayerId)
+                {
+                    if (_state.AreAtWar(guildPlayerId, ownerId))
+                    {
+                        return ActionResult.AlreadyAtWar;
+                    }
+
+                    if (_state.HasEmbargoBetween(guildPlayerId, ownerId))
+                    {
+                        return ActionResult.TargetEmbargoed;
+                    }
+                }
+
+                if (_state.IsNonGuerrilla(ownerId) && !routeOwners.Contains(ownerId))
+                {
+                    routeOwners.Add(ownerId);
+                }
+            }
+
+            for (int i = 0; i < routeOwners.Count; i++)
+            {
+                for (int j = i + 1; j < routeOwners.Count; j++)
+                {
+                    if (_state.HasEmbargoBetween(routeOwners[i], routeOwners[j]))
+                    {
+                        return ActionResult.TargetEmbargoed;
+                    }
+                }
+            }
+
+            return ActionResult.Ok;
+        }
+
+        private int AccumulateProvincePostBonus(ProvinceState p, int playerId)
+        {
+            int bonus = 0;
+            for (int tp = 0; tp < p.TradingPostOwnerIds.Count; tp++)
+            {
+                int tpOwnerId = p.TradingPostOwnerIds[tp];
+                if (tpOwnerId == playerId)
+                {
+                    bonus += 1;
+                }
+                else
+                {
+                    bonus += 2;
+                    int postOwnerIdx = _state.IndexOfPlayer(tpOwnerId);
+                    if (postOwnerIdx >= 0)
+                    {
+                        _state.AddVictoryPoints(postOwnerIdx, 1);
+                    }
+                }
+            }
+
+            return bonus;
+        }
+
+        private bool TryGetSingleRealmOwner(
+            IReadOnlyList<int> priorProvinces,
+            IReadOnlyList<int> path,
+            out int ownerId)
+        {
+            ownerId = ProvinceState.NeutralOwner;
+            if (path == null || path.Count == 0) return false;
+
+            int firstOwner = (priorProvinces != null && priorProvinces.Count > 0)
+                ? _state.Provinces[priorProvinces[0]].OwnerId
+                : _state.Provinces[path[0]].OwnerId;
+            if (firstOwner == ProvinceState.NeutralOwner) return false;
+
+            if (priorProvinces != null)
+            {
+                for (int i = 0; i < priorProvinces.Count; i++)
+                {
+                    if (_state.Provinces[priorProvinces[i]].OwnerId != firstOwner) return false;
+                }
+            }
+
+            for (int i = 0; i < path.Count; i++)
+            {
+                if (_state.Provinces[path[i]].OwnerId != firstOwner) return false;
+            }
+
+            ownerId = firstOwner;
+            return true;
+        }
+
         private ActionResult ValidateGuildAction()
         {
             if (_state.IsGameOver) return ActionResult.GameOver;
@@ -598,8 +778,31 @@ namespace Core.Actions
             if (_state.IsGameOver) return ActionResult.GameOver;
 
             var player = _state.CurrentPlayer;
-            if (_state.PendingGuildCapitalPlayerId != player.PlayerId
-                || _state.PendingGuildTransitionPostsRemaining <= 0
+            if (_state.PendingGuildRecoveryMode != GuildRecoveryMode.PlaceTradingPost
+                || _state.PendingGuildRecoveryPlayerId != player.PlayerId
+                || _state.PendingGuildRecoveryRemaining <= 0
+                || player.Faction != FactionType.Guilds)
+            {
+                return ActionResult.InvalidRulesetShift;
+            }
+
+            var check = ValidateFreeTradingPostTarget(provinceId, player.PlayerId);
+            if (check != ActionResult.Ok) return check;
+
+            var province = _state.Provinces[provinceId];
+            _state.SetProvince(province.WithAddedTradingPost(player.PlayerId));
+            _onEvaluateGuildRecovery?.Invoke();
+            _state.NotifyStateChanged();
+            return ActionResult.Ok;
+        }
+
+        public ActionResult PlaceFreeTrader(int provinceId)
+        {
+            if (_state.IsGameOver) return ActionResult.GameOver;
+
+            var player = _state.CurrentPlayer;
+            if (_state.PendingGuildRecoveryMode != GuildRecoveryMode.PlaceTrader
+                || _state.PendingGuildRecoveryPlayerId != player.PlayerId
                 || player.Faction != FactionType.Guilds)
             {
                 return ActionResult.InvalidRulesetShift;
@@ -611,42 +814,81 @@ namespace Core.Actions
             }
 
             var province = _state.Provinces[provinceId];
-            if (province.OwnerId == player.PlayerId || province.HasTradingPostOwnedBy(player.PlayerId))
+            if (!province.HasTradingPostOwnedBy(player.PlayerId))
             {
-                return ActionResult.AlreadyBuilt;
+                return ActionResult.NotYourProvince;
             }
 
-            if (ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, provinceId, player.PlayerId))
+            var units = new List<UnitInstance>(province.Units)
             {
-                return ActionResult.AdjacentTradingPost;
-            }
-
-            if (HasUnpostedForeignCapital(player.PlayerId) && !_state.SetupCapitalIds.Contains(provinceId))
-            {
-                return ActionResult.InvalidRulesetShift;
-            }
-
-            _state.SetProvince(province.WithAddedTradingPost(player.PlayerId));
-            _state.PendingGuildTransitionPostsRemaining = 0;
-            _state.PendingGuildCapitalPlayerId = -1;
-
+                new(_state.NextUnitId++, player.PlayerId, FactionType.Guilds, UnitType.Trader, 1, 1)
+            };
+            _state.SetProvince(province.WithUnits(units));
+            _onEvaluateGuildRecovery?.Invoke();
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }
 
-        private bool HasUnpostedForeignCapital(int playerId)
+        public bool CanPlaceFreeTradingPost(int provinceId, int playerId) =>
+            ValidateFreeTradingPostTarget(provinceId, playerId) == ActionResult.Ok;
+
+        public bool HasAnyValidFreeTradingPostTarget(int playerId)
         {
-            foreach (int capId in _state.SetupCapitalIds)
+            for (int i = 0; i < _state.Provinces.Length; i++)
             {
-                var p = _state.Provinces[capId];
-                if (p.OwnerId != playerId && !p.HasTradingPostOwnedBy(playerId)
-                    && !ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, capId, playerId))
-                {
-                    return true;
-                }
+                if (CanPlaceFreeTradingPost(i, playerId)) return true;
             }
 
             return false;
+        }
+
+        public bool CanPlaceFreeTrader(int provinceId, int playerId) =>
+            provinceId >= 0
+            && provinceId < _state.Provinces.Length
+            && _state.Provinces[provinceId].HasTradingPostOwnedBy(playerId);
+
+        private ActionResult ValidateFreeTradingPostTarget(int provinceId, int playerId)
+        {
+            if (provinceId < 0 || provinceId >= _state.Provinces.Length)
+            {
+                return ActionResult.InvalidBattleTarget;
+            }
+
+            var province = _state.Provinces[provinceId];
+            if (province.OwnerId == ProvinceState.NeutralOwner)
+            {
+                return ActionResult.NeutralProvince;
+            }
+
+            if (province.HasTradingPostOwnedBy(playerId))
+            {
+                return ActionResult.AlreadyBuilt;
+            }
+
+            if (ProvinceVisibility.HasAdjacentTradingPost(_state.Provinces, provinceId, playerId))
+            {
+                return ActionResult.AdjacentTradingPost;
+            }
+
+            if (province.OwnerId != ProvinceState.NeutralOwner && province.OwnerId != playerId)
+            {
+                if (!_state.IsNonGuerrilla(province.OwnerId))
+                {
+                    return ActionResult.InvalidDiplomacyTarget;
+                }
+
+                if (_state.AreAtWar(playerId, province.OwnerId))
+                {
+                    return ActionResult.AlreadyAtWar;
+                }
+
+                if (_state.HasEmbargoBetween(playerId, province.OwnerId))
+                {
+                    return ActionResult.TargetEmbargoed;
+                }
+            }
+
+            return ActionResult.Ok;
         }
     }
 }

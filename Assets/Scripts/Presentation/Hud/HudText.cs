@@ -251,9 +251,18 @@ namespace Presentation.Hud
             ActionResult.CaravanAlreadyAssigned => "This trader is already assigned to an active caravan route.",
             ActionResult.TraderEscorted => "Defeat the Guild escort in battle before raiding the Trader.",
             ActionResult.AdjacentTradingPost => "Cannot place a Trading Post adjacent to one you already own.",
-            ActionResult.NeutralProvince => "Cannot place or incite a rebellion in a neutral province.",
+            ActionResult.NeutralProvince => "Cannot build or place tokens in a neutral province. Capture it first.",
             ActionResult.NoReligiousPresence => "This province needs your Religious Presence token.",
             ActionResult.RebellionCellLimitReached => "Maximum of 5 rebellion cells reached.",
+            ActionResult.BordersClosed => "Military units cannot enter another realm without Open Borders or War.",
+            ActionResult.InvalidDiplomacyTarget => "Guerrilla factions are exempt from diplomacy.",
+            ActionResult.OpenBordersActive => "Cannot perform hostile actions while Open Borders are active.",
+            ActionResult.NotAtWar => "Declare war first to attack this faction.",
+            ActionResult.AlreadyAtWar => "Already at war with this faction.",
+            ActionResult.AlreadyOpenBorders => "Open Borders already active with this faction.",
+            ActionResult.NoOpenBorders => "No Open Borders agreement is active with this faction.",
+            ActionResult.DiplomacyCooldownActive => "Must wait 5 turns before changing or repeating this diplomatic action.",
+            ActionResult.EmbargoTooEarly => "Cannot declare an Embargo during the first 5 turns of the game.",
             _ => result.ToString()
         };
 
@@ -280,10 +289,22 @@ namespace Presentation.Hud
             bool hasSelection,
             bool isTargetingMove,
             bool isSelectingGuildCapital = false,
-            int remainingGuildPosts = 0)
+            int remainingGuildPosts = 0,
+            GuildRecoveryMode guildRecoveryMode = GuildRecoveryMode.None,
+            int remainingDescentCells = 0)
         {
-            if (isSelectingGuildCapital)
-                return "Select another player's capital to place your second free Trading Post.";
+            if (guildRecoveryMode == GuildRecoveryMode.PlaceTradingPost || isSelectingGuildCapital)
+                return $"Select a highlighted province to place a free Trading Post ({remainingGuildPosts} remaining).";
+            if (guildRecoveryMode == GuildRecoveryMode.PlaceTrader)
+                return "Select one of your Trading Posts to place a free Trader.";
+            if (guildRecoveryMode == GuildRecoveryMode.DescendToGuerrillaCells)
+                return remainingDescentCells >= 2
+                    ? "No Trading Posts can be placed! Choose a non-capital province for your first Guerrilla cell."
+                    : "Choose an adjacent non-capital province for your second Guerrilla cell.";
+            if (guildRecoveryMode == GuildRecoveryMode.PlaceFreeChurch)
+                return "Your last Church was destroyed! Select a highlighted province to place a free Church.";
+            if (guildRecoveryMode == GuildRecoveryMode.PlaceFreeFort)
+                return "Your last Fort was destroyed! Select one of your provinces to place a free Fort.";
             if (isTargetingMove) return "Click a highlighted province to move. Esc cancels.";
 
             return hasSelection

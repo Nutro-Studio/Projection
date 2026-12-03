@@ -15,6 +15,16 @@ namespace Core.Simulation
         Completed
     }
 
+    public enum GuildRecoveryMode
+    {
+        None,
+        PlaceTradingPost,
+        PlaceTrader,
+        DescendToGuerrillaCells,
+        PlaceFreeChurch,
+        PlaceFreeFort
+    }
+
     public enum ActionResult
     {
         Ok,
@@ -49,6 +59,15 @@ namespace Core.Simulation
         AdjacentTradingPost,
         NeutralProvince,
         NoReligiousPresence,
-        RebellionCellLimitReached
+        RebellionCellLimitReached,
+        BordersClosed,
+        InvalidDiplomacyTarget,
+        OpenBordersActive,
+        NotAtWar,
+        AlreadyAtWar,
+        AlreadyOpenBorders,
+        NoOpenBorders,
+        DiplomacyCooldownActive,
+        EmbargoTooEarly
     }
 }

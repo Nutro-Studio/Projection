@@ -37,6 +37,11 @@
         public int AscensionProvinceThreshold { get; init; } = 5;
         public int AscensionOpenRebellionThreshold { get; init; } = 3;
 
+        public int DiplomacyDurationTurns { get; init; } = 5;
+        public int EmbargoCompensationPercent { get; init; } = 40;
+        public int SingleRealmCaravanSharePercent { get; init; } = 20;
+        public int EmbargoedOwnRealmProfitPenaltyPercent { get; init; } = 50;
+
         public GameBalanceConfig WithSpeed(int baseActionPoints, int victoryPointsThreshold) => new()
         {
             StartingGold = StartingGold,
@@ -69,7 +74,11 @@
             BaseActionPoints = baseActionPoints,
             CrisisProvinceThreshold = CrisisProvinceThreshold,
             AscensionProvinceThreshold = AscensionProvinceThreshold,
-            AscensionOpenRebellionThreshold = AscensionOpenRebellionThreshold
+            AscensionOpenRebellionThreshold = AscensionOpenRebellionThreshold,
+            DiplomacyDurationTurns = DiplomacyDurationTurns,
+            EmbargoCompensationPercent = EmbargoCompensationPercent,
+            SingleRealmCaravanSharePercent = SingleRealmCaravanSharePercent,
+            EmbargoedOwnRealmProfitPenaltyPercent = EmbargoedOwnRealmProfitPenaltyPercent
         };
     }
 }

@@ -40,6 +40,12 @@ namespace Presentation.Config
         public int crisisProvinceThreshold = 3;
         public int ascensionProvinceThreshold = 5;
 
+        [Header("Diplomacy")]
+        public int diplomacyDurationTurns = 5;
+        public int embargoCompensationPercent = 40;
+        public int singleRealmCaravanSharePercent = 20;
+        public int embargoedOwnRealmProfitPenaltyPercent = 50;
+
         public GameBalanceConfig ToCoreConfig() => new()
         {
             StartingGold = startingGold,
@@ -69,7 +75,11 @@ namespace Presentation.Config
             DefendRebellionVp = defendRebellionVp,
             VictoryPointsThreshold = victoryPointsThreshold,
             CrisisProvinceThreshold = crisisProvinceThreshold,
-            AscensionProvinceThreshold = ascensionProvinceThreshold
+            AscensionProvinceThreshold = ascensionProvinceThreshold,
+            DiplomacyDurationTurns = diplomacyDurationTurns,
+            EmbargoCompensationPercent = embargoCompensationPercent,
+            SingleRealmCaravanSharePercent = singleRealmCaravanSharePercent,
+            EmbargoedOwnRealmProfitPenaltyPercent = embargoedOwnRealmProfitPenaltyPercent
         };
     }
 }

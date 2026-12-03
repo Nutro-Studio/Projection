@@ -36,18 +36,19 @@ namespace Core.Combat
                 ? 0
                 : Math.Min(defenderAssigned, context.Defenders.Count);
 
-            // 4. Resolve Fortification Armor (+1 HP)
+            // 4. Resolve Fortification Armor (+1 HP + 0.5 per adjacent owned fort, rounded down)
             bool fortArmorActive = context.DefenderHasFort && context.DefenderReceivesFortBonus;
+            int fortArmorBonus = fortArmorActive ? 1 + (Math.Max(0, context.DefenderAdjacentFortCount) / 2) : 0;
             var (survivingDefenders, defenderCasualties) = ApplyHitsToArmy(
                 context.Defenders,
                 attackerEffectiveHits,
-                hasFortArmor: fortArmorActive
+                fortArmorBonus: fortArmorBonus
             );
 
             var (survivingAttackers, attackerCasualties) = ApplyHitsToArmy(
                 context.Attackers,
                 defenderEffectiveHits,
-                hasFortArmor: false
+                fortArmorBonus: 0
             );
 
             // 5. Casualties & Retreat:
@@ -76,7 +77,7 @@ namespace Core.Combat
         private static (List<UnitInstance> SurvivingUnits, int Casualties) ApplyHitsToArmy(
             IReadOnlyList<UnitInstance> units,
             int incomingHits,
-            bool hasFortArmor)
+            int fortArmorBonus)
         {
             int count = units.Count;
             int hitsLeft = incomingHits;
@@ -87,8 +88,8 @@ namespace Core.Combat
             for (int i = 0; i < count; i++)
             {
                 var unit = units[i];
-                int maxHp = hasFortArmor ? 2 : unit.MaxHp;
-                int currentHp = hasFortArmor ? 2 : unit.CurrentHp;
+                int maxHp = fortArmorBonus > 0 ? 1 + fortArmorBonus : unit.MaxHp;
+                int currentHp = fortArmorBonus > 0 ? 1 + fortArmorBonus : unit.CurrentHp;
 
                 if (hitsLeft > 0)
                 {

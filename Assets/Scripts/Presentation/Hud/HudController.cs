@@ -49,6 +49,11 @@ namespace Presentation.Hud
         private Label _shiftSubtitle;
         private VisualElement _shiftActionsContainer;
         private Button _shiftCloseButton;
+        private Button _diplomacyButton;
+        private VisualElement _diplomacyOverlay;
+        private Label _diplomacySubtitle;
+        private VisualElement _diplomacyActionsContainer;
+        private Button _diplomacyCloseButton;
         private Button _endTurnButton;
         private Label _statusLabel;
         private Label _banner;
@@ -132,6 +137,12 @@ namespace Presentation.Hud
             _shiftActionsContainer = root.Q<VisualElement>("shift-actions-container");
             _shiftCloseButton = root.Q<Button>("shift-close-button");
 
+            _diplomacyButton = root.Q<Button>("diplomacy-button");
+            _diplomacyOverlay = root.Q<VisualElement>("diplomacy-overlay");
+            _diplomacySubtitle = root.Q<Label>("diplomacy-subtitle");
+            _diplomacyActionsContainer = root.Q<VisualElement>("diplomacy-actions-container");
+            _diplomacyCloseButton = root.Q<Button>("diplomacy-close-button");
+
             _endTurnButton = root.Q<Button>("end-turn-button");
             _statusLabel = root.Q<Label>("status-label");
             _banner = root.Q<Label>("ruleset-banner");
@@ -141,6 +152,8 @@ namespace Presentation.Hud
 
             _factionShiftButton.clicked += _interaction.ToggleShiftDialog;
             _shiftCloseButton.clicked += _interaction.CloseShiftDialog;
+            _diplomacyButton.clicked += _interaction.ToggleDiplomacyDialog;
+            _diplomacyCloseButton.clicked += _interaction.CloseDiplomacyDialog;
             _unitCloseButton.clicked += _interaction.ClearUnitSelection;
             _moveButton.clicked += _interaction.BeginMove;
             _moveFewerButton.clicked += _interaction.DecreaseUnitsToMove;
@@ -150,6 +163,7 @@ namespace Presentation.Hud
             _banner.style.display = DisplayStyle.None;
             _victoryOverlay.style.display = DisplayStyle.None;
             _shiftOverlay.style.display = DisplayStyle.None;
+            _diplomacyOverlay.style.display = DisplayStyle.None;
             _unitPanel.style.display = DisplayStyle.None;
         }
 
@@ -183,10 +197,22 @@ namespace Presentation.Hud
             _endTurnButton.SetEnabled(_session.IsSetupComplete && !_session.IsGameOver);
 
             RefreshShiftButton();
+            RefreshDiplomacyButton();
             RefreshProvincePanel();
             RefreshUnitPanel();
             RefreshShiftDialog();
+            RefreshDiplomacyDialog();
             RefreshStatus();
+        }
+
+        private void RefreshDiplomacyButton()
+        {
+            bool visible = _session.IsSetupComplete;
+            _diplomacyButton.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!visible) return;
+
+            bool isGuerrilla = _session.CurrentPlayer.Faction == FactionType.Guerrillas;
+            _diplomacyButton.SetEnabled(!_session.IsGameOver && !isGuerrilla);
         }
 
         private void RefreshShiftButton()
@@ -358,10 +384,14 @@ namespace Presentation.Hud
                 var guildPlayer = _session.GetPlayer(guildId);
                 if (guildPlayer != null && !_session.IsEmbargoedBy(player.PlayerId, guildId))
                 {
+                    bool canEmbargoNow = hasAp
+                                         && player.Faction != FactionType.Guerrillas
+                                         && _session.TurnNumber > _session.Config.DiplomacyDurationTurns
+                                         && !_session.HasOpenBorders(player.PlayerId, guildId);
                     AddActionButton(
                         _provinceActionsContainer,
                         HudText.EmbargoButton(guildPlayer),
-                        hasAp,
+                        canEmbargoNow,
                         () => _interaction.DeclareEmbargo(guildId));
                 }
             }
@@ -405,8 +435,11 @@ namespace Presentation.Hud
                     AddActionButton(
                         _provinceActionsContainer,
                         HudText.BuildChurchButton(config),
-                        hasAp && hasOwnPresence && !province.HasChurchOwnedBy(player.PlayerId) &&
-                        player.Gold >= config.ChurchCost,
+                        hasAp
+                        && province.OwnerId != ProvinceState.NeutralOwner
+                        && (province.OwnerId == player.PlayerId || hasOwnPresence)
+                        && !province.HasChurchOwnedBy(player.PlayerId)
+                        && player.Gold >= config.ChurchCost,
                         _interaction.BuildChurch);
 
                     bool hasZealotMilitary =
@@ -464,7 +497,11 @@ namespace Presentation.Hud
                     AddActionButton(
                         _provinceActionsContainer,
                         HudText.BuildTradingPostButton(postCost),
-                        hasAp && !province.HasTradingPost && !hasAdjacentPost && player.Gold >= postCost,
+                        hasAp
+                        && province.OwnerId != ProvinceState.NeutralOwner
+                        && !province.HasTradingPost
+                        && !hasAdjacentPost
+                        && player.Gold >= postCost,
                         _interaction.BuildTradingPost);
 
                     if (isOwnProvince)
@@ -486,10 +523,13 @@ namespace Presentation.Hud
                             if (sourcePlayer == null) continue;
 
                             bool sourceEmbargoed = _session.IsEmbargoedBy(sourceId, player.PlayerId);
+                            bool bordersAllowLevy = province.OwnerId == ProvinceState.NeutralOwner
+                                                    || province.OwnerId == player.PlayerId
+                                                    || _session.HasOpenBorders(player.PlayerId, province.OwnerId);
                             AddActionButton(
                                 _provinceActionsContainer,
                                 HudText.LevyEscortButton(sourcePlayer, config),
-                                hasAp && !sourceEmbargoed && player.Gold >= config.DefaultLevyPrice,
+                                hasAp && !sourceEmbargoed && bordersAllowLevy && player.Gold >= config.DefaultLevyPrice,
                                 () => _interaction.LevyEscort(sourceId));
                         }
                     }
@@ -556,10 +596,13 @@ namespace Presentation.Hud
                         var enemy = _session.GetPlayer(enemyId);
                         if (enemy == null) continue;
 
+                        bool canAttack = hasAp && (player.Faction == FactionType.Guerrillas
+                                                   || enemy.Faction == FactionType.Guerrillas
+                                                   || _session.AreAtWar(player.PlayerId, enemyId));
                         AddActionButton(
                             _unitActionsContainer,
                             HudText.AttackButton(enemy),
-                            hasAp,
+                            canAttack,
                             () => _interaction.Attack(enemyId));
                     }
 
@@ -570,10 +613,13 @@ namespace Presentation.Hud
                         var enemy = _session.GetPlayer(enemyId);
                         if (enemy == null) continue;
 
+                        bool canAttackMissionary = hasAp && (player.Faction == FactionType.Guerrillas
+                                                             || enemy.Faction == FactionType.Guerrillas
+                                                             || !_session.HasOpenBorders(player.PlayerId, enemyId));
                         AddActionButton(
                             _unitActionsContainer,
                             HudText.AttackMissionariesButton(enemy),
-                            hasAp,
+                            canAttackMissionary,
                             () => _interaction.AttackMissionaries(enemyId));
                     }
 
@@ -588,13 +634,14 @@ namespace Presentation.Hud
                             var guildPlayer = _session.GetPlayer(guildId);
                             if (guildPlayer == null) continue;
 
-                            bool isEmbargoed = _session.IsEmbargoedBy(player.PlayerId, guildId);
+                            bool canRaidRelation = player.Faction == FactionType.Guerrillas
+                                                   || _session.AreAtWar(player.PlayerId, guildId);
                             bool traderEscorted =
                                 _session.GetUnitsForPlayer(selectedProvinceId, guildId, UnitType.RegularMilitary).Count > 0;
                             AddActionButton(
                                 _unitActionsContainer,
                                 HudText.RaidCaravanButton(guildPlayer),
-                                hasAp && isEmbargoed && !traderEscorted,
+                                hasAp && canRaidRelation && !traderEscorted,
                                 () => _interaction.RaidCaravan(guildId));
                             break;
                         }
@@ -629,7 +676,7 @@ namespace Presentation.Hud
                         AddActionButton(
                             _unitActionsContainer,
                             HudText.ConsecrateButton(),
-                            hasAp && province.PresenceToken == null,
+                            hasAp && province.OwnerId != ProvinceState.NeutralOwner && province.PresenceToken == null,
                             _interaction.Consecrate);
 
                         if (unitCount > 1)
@@ -709,10 +756,12 @@ namespace Presentation.Hud
                         }
                         else
                         {
+                            bool canStartCaravan = province.HasTradingPost
+                                                   || _session.HasCaravanNeedingReassignment(selectedProvinceId, player.PlayerId);
                             AddActionButton(
                                 _unitActionsContainer,
                                 HudText.CaravanNetworkButton(),
-                                hasAp && hasReadyUnassignedTrader && province.HasTradingPost,
+                                hasAp && hasReadyUnassignedTrader && canStartCaravan,
                                 _interaction.BeginCaravan);
                         }
 
@@ -756,6 +805,199 @@ namespace Presentation.Hud
                 emptyLabel.AddToClassList("card-text");
                 _shiftActionsContainer.Add(emptyLabel);
             }
+        }
+
+        private void RefreshDiplomacyDialog()
+        {
+            if (!_session.IsSetupComplete || !_interaction.IsDiplomacyDialogOpen)
+            {
+                _diplomacyOverlay.style.display = DisplayStyle.None;
+                return;
+            }
+
+            _diplomacyOverlay.style.display = DisplayStyle.Flex;
+            var actor = _session.CurrentPlayer;
+            _diplomacySubtitle.text = $"Diplomacy — P{actor.PlayerId} ({HudText.Faction(actor.Faction)}) | Turn {_session.TurnNumber}";
+            _diplomacyActionsContainer.Clear();
+
+            if (actor.Faction == FactionType.Guerrillas)
+            {
+                var exemptLabel = new Label("Guerrilla factions are unaffected by diplomacy.");
+                exemptLabel.AddToClassList("card-text");
+                _diplomacyActionsContainer.Add(exemptLabel);
+                return;
+            }
+
+            int selectedTargetId = _interaction.SelectedDiplomacyTargetId;
+            if (selectedTargetId != HudInteraction.NoDiplomacyTarget)
+            {
+                var target = _session.GetPlayer(selectedTargetId);
+                if (target != null && target.PlayerId != actor.PlayerId && target.Faction != FactionType.Guerrillas)
+                {
+                    BuildDiplomacyPlayerActions(actor, target);
+                    return;
+                }
+
+                _interaction.ClearDiplomacyTarget();
+            }
+
+            BuildDiplomacyPlayerList(actor);
+        }
+
+        private void BuildDiplomacyPlayerList(PlayerProfile actor)
+        {
+            int count = 0;
+            for (int i = 0; i < _session.Players.Count; i++)
+            {
+                var other = _session.Players[i];
+                if (other.PlayerId == actor.PlayerId || other.Faction == FactionType.Guerrillas) continue;
+
+                count++;
+                int targetId = other.PlayerId;
+                var (statusText, statusClass) = GetDiplomaticStatusDisplay(actor.PlayerId, targetId);
+
+                var row = new Button(() => _interaction.SelectDiplomacyTarget(targetId))
+                {
+                    focusable = false
+                };
+                row.AddToClassList("diplomacy-player-row");
+
+                var dot = new VisualElement();
+                dot.AddToClassList("diplomacy-player-dot");
+                dot.style.backgroundColor = PlayerPalette.ForPlayerId(targetId);
+
+                var nameLabel = new Label($"P{targetId} ({HudText.Faction(other.Faction)})");
+                nameLabel.AddToClassList("diplomacy-player-name");
+
+                var statusLabel = new Label(statusText);
+                statusLabel.AddToClassList("diplomacy-player-status");
+                statusLabel.AddToClassList(statusClass);
+
+                row.Add(dot);
+                row.Add(nameLabel);
+                row.Add(statusLabel);
+                _diplomacyActionsContainer.Add(row);
+            }
+
+            if (count == 0)
+            {
+                var emptyLabel = new Label("No other landed factions available for diplomacy.");
+                emptyLabel.AddToClassList("card-text");
+                _diplomacyActionsContainer.Add(emptyLabel);
+            }
+        }
+
+        private void BuildDiplomacyPlayerActions(PlayerProfile actor, PlayerProfile target)
+        {
+            int targetId = target.PlayerId;
+            var (statusText, _) = GetDiplomaticStatusDisplay(actor.PlayerId, targetId);
+            _diplomacySubtitle.text = $"P{targetId} ({HudText.Faction(target.Faction)}) — {statusText} | Turn {_session.TurnNumber}";
+
+            bool hasAp = !_session.IsGameOver && actor.ActionPoints > 0;
+            int minTurns = _session.Config.DiplomacyDurationTurns;
+            bool pastInitialCooldown = _session.TurnNumber > minTurns;
+
+            var war = _session.GetWarRelation(actor.PlayerId, targetId);
+            var ob = _session.GetOpenBordersAgreement(actor.PlayerId, targetId);
+            var emb = _session.GetEmbargoAgreement(actor.PlayerId, targetId);
+            bool hasEmbargoBetween = _session.HasEmbargoBetween(actor.PlayerId, targetId);
+
+            if (war.IsAtWar)
+            {
+                bool canTruce = hasAp && (_session.TurnNumber - war.StartedTurn >= minTurns);
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Make Truce with P{targetId}",
+                    canTruce,
+                    () => _interaction.MakeTruce(targetId));
+            }
+            else
+            {
+                bool canWar = hasAp
+                              && pastInitialCooldown
+                              && !ob.IsActive
+                              && (_session.TurnNumber - war.LastTruceTurn >= minTurns);
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Declare War on P{targetId}",
+                    canWar,
+                    () => _interaction.DeclareWar(targetId));
+            }
+
+            if (ob.IsActive)
+            {
+                bool canRepealOb = hasAp && (_session.TurnNumber - ob.SignedTurn >= minTurns);
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Repeal Open Borders (P{targetId})",
+                    canRepealOb,
+                    () => _interaction.RepealOpenBorders(targetId));
+            }
+            else
+            {
+                bool canSignOb = hasAp
+                                 && pastInitialCooldown
+                                 && !war.IsAtWar
+                                 && !hasEmbargoBetween
+                                 && (_session.TurnNumber - ob.LastRepealedTurn >= minTurns);
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Open Borders with P{targetId}",
+                    canSignOb,
+                    () => _interaction.SignOpenBorders(targetId));
+            }
+
+            if (emb.IsActive)
+            {
+                bool canLiftEmbargo = hasAp && (_session.TurnNumber - emb.StartedTurn >= minTurns);
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Lift Embargo (P{targetId})",
+                    canLiftEmbargo,
+                    () => _interaction.RepealEmbargo(targetId));
+            }
+            else
+            {
+                bool canEmbargo = hasAp
+                                  && pastInitialCooldown
+                                  && !ob.IsActive
+                                  && (_session.TurnNumber - emb.LastRepealedTurn >= minTurns);
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Embargo P{targetId}",
+                    canEmbargo,
+                    () => _interaction.DeclareEmbargo(targetId));
+            }
+
+            AddActionButton(
+                _diplomacyActionsContainer,
+                "Back to Players",
+                true,
+                _interaction.ClearDiplomacyTarget);
+        }
+
+        private (string Text, string CssClass) GetDiplomaticStatusDisplay(int actorId, int targetId)
+        {
+            var war = _session.GetWarRelation(actorId, targetId);
+            var ob = _session.GetOpenBordersAgreement(actorId, targetId);
+            bool hasEmbargoBetween = _session.HasEmbargoBetween(actorId, targetId);
+
+            if (war.IsAtWar)
+            {
+                return (hasEmbargoBetween ? "At War | Embargoed" : "At War", "diplomacy-status--war");
+            }
+
+            if (ob.IsActive)
+            {
+                return ("Open Borders", "diplomacy-status--open-borders");
+            }
+
+            if (hasEmbargoBetween)
+            {
+                return ("Embargoed", "diplomacy-status--embargo");
+            }
+
+            return ("Neutral", "diplomacy-status--neutral");
         }
 
         private void AddInquisitionButtonsIfApplicable(int provinceId, bool canExecute)
@@ -898,7 +1140,9 @@ namespace Presentation.Hud
                 _interaction.SelectedProvinceId != HudInteraction.NoSelection,
                 _interaction.IsTargetingMove,
                 _interaction.IsSelectingGuildCapital,
-                _session.PendingGuildTransitionPostsRemaining);
+                _session.PendingGuildTransitionPostsRemaining,
+                _session.PendingGuildRecoveryMode,
+                _session.PendingGuildDescentRemaining);
         }
 
         private void ShowRulesetShift(CrisisShiftResult shift)

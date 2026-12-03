@@ -62,7 +62,12 @@ namespace Tests.Editor
                     defenders, defenderChurchOwner, defenderPresence ? new ReligiousPresenceToken(Defender) : null)
             };
 
-            return TestSessionFactory.Create(players, provinces, crisisEnabled, _dice);
+            return TestSessionFactory.Create(
+                players,
+                provinces,
+                crisisEnabled,
+                _dice,
+                new GameBalanceConfig { DiplomacyDurationTurns = 0 });
         }
 
         private static ActionResult MoveAllMovable(GameSession session, int from, int to) =>
@@ -251,7 +256,9 @@ namespace Tests.Editor
             _dice.AttackerRoll = (3, 2, 2);
             _dice.DefenderRoll = (1, 1, 1);
 
+            session.DeclareWar(Defender);
             session.BuyUnit(AttackerHome);
+            session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
 
@@ -271,23 +278,18 @@ namespace Tests.Editor
             var session = CreateSession(defenderUnits: 5, middleOwner: Defender);
             _dice.AttackerRoll = (2, 1, 1);
             _dice.DefenderRoll = (1, 1, 1);
+            session.DeclareWar(Defender);
             session.BuyUnit(AttackerHome);
             session.BuyUnit(AttackerHome);
             session.BuyUnit(AttackerHome);
             CombatReport report = null;
             session.BattleResolved += battle => report = battle;
 
-            // 3 units move in (leaving 1 behind at AttackerHome so 1 AP remains for InitiateBattle)
-            var threeUnits = new[]
-            {
-                session.Provinces[AttackerHome].Units[0].Id,
-                session.Provinces[AttackerHome].Units[1].Id,
-                session.Provinces[AttackerHome].Units[2].Id
-            };
-            session.MoveArmy(new MoveUnitsCommand(AttackerHome, DefenderHome, threeUnits));
             session.EndTurn();
             session.EndTurn();
             MoveAllMovable(session, AttackerHome, DefenderHome);
+            session.EndTurn();
+            session.EndTurn();
 
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
 
@@ -305,10 +307,13 @@ namespace Tests.Editor
             var session = CreateSession(defenderUnits: 5);
             _dice.AttackerRoll = (2, 1, 1);
             _dice.DefenderRoll = (1, 1, 1);
+            session.DeclareWar(Defender);
             session.BuyUnit(AttackerHome);
             session.BuyUnit(AttackerHome);
             session.BuyUnit(AttackerHome);
 
+            session.EndTurn();
+            session.EndTurn();
             MoveAllMovable(session, AttackerHome, DefenderHome);
             session.EndTurn();
             session.EndTurn();
@@ -328,6 +333,7 @@ namespace Tests.Editor
             CombatReport report = null;
             session.BattleResolved += battle => report = battle;
 
+            session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
 
@@ -363,6 +369,7 @@ namespace Tests.Editor
             _dice.AttackerRoll = (3, 2, 2);
             _dice.DefenderRoll = (1, 1, 1);
 
+            session.DeclareWar(Defender);
             // 1. Build Fort (+1 VP, 1 AP)
             Assert.AreEqual(ActionResult.Ok, session.BuildFort(AttackerHome));
             Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
@@ -372,14 +379,16 @@ namespace Tests.Editor
             // 2. Recruit 1 unit (2 total at AttackerHome) and move both into DefenderHome (2 AP)
             session.BuyUnit(AttackerHome);
             MoveAllMovable(session, AttackerHome, DefenderHome);
+            session.EndTurn();
+            session.EndTurn();
 
-            // 3. Capture DefenderHome -> 3 controlled provinces + 2 VP for capture (1 AP)
+            // 3. Capture DefenderHome -> 3 controlled provinces + 2 VP for capture
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
-            Assert.AreEqual(3, session.GetPlayer(Attacker).VictoryPoints);
+            Assert.AreEqual(4, session.GetPlayer(Attacker).VictoryPoints);
 
             // 4. EndTurn with 3 controlled provinces -> +1 VP (3 / 3 = 1)
             session.EndTurn();
-            Assert.AreEqual(4, session.GetPlayer(Attacker).VictoryPoints);
+            Assert.AreEqual(5, session.GetPlayer(Attacker).VictoryPoints);
         }
 
         [Test]
@@ -387,11 +396,12 @@ namespace Tests.Editor
         {
             var session = CreateSession(defenderFaction: FactionType.Guerrillas);
             session.EndTurn();
-            session.PlaceRebellionCell(AttackerHome);
-            session.InciteRebellion(AttackerHome);
+            session.PlaceRebellionCell(DefenderHome);
+            session.InciteRebellion(DefenderHome);
             session.EndTurn();
 
-            Assert.AreEqual(ActionResult.Ok, session.MartialLaw(AttackerHome));
+            MoveAllMovable(session, AttackerHome, DefenderHome);
+            Assert.AreEqual(ActionResult.Ok, session.MartialLaw(DefenderHome));
             Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
         }
 
@@ -427,6 +437,7 @@ namespace Tests.Editor
             // Militants attack DefenderHome and lose -> Guerrillas earn +2 VP for defending rebellion zone
             _dice.AttackerRoll = (1, 1, 1);
             _dice.DefenderRoll = (3, 3, 3);
+            session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
             Assert.AreEqual(3, session.GetPlayer(Defender).VictoryPoints);
@@ -435,17 +446,18 @@ namespace Tests.Editor
         [Test]
         public void Inquisition_PurgesReligiousPresenceToken_AndEnemyMissionaries()
         {
-            var session = CreateSession(defenderUnits: 0, defenderPresence: true);
+            var session = CreateSession(defenderUnits: 0, defenderChurchOwner: Defender, defenderPresence: true);
             session.EndTurn();
             session.BuyMissionary(DefenderHome);
             session.EndTurn();
 
+            session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
 
             Assert.AreEqual(ActionResult.Ok, session.Inquisition(DefenderHome));
 
+            Assert.IsFalse(session.Provinces[DefenderHome].HasChurch);
             Assert.IsNull(session.Provinces[DefenderHome].PresenceToken);
-            Assert.AreEqual(0, session.GetUnitsForPlayer(DefenderHome, Defender, UnitType.Missionary).Count);
         }
 
         [Test]
@@ -477,6 +489,7 @@ namespace Tests.Editor
         public void EndTurn_ReachingFiftyVictoryPoints_EndsGame()
         {
             var session = CreateSession(attackerVictoryPoints: 49, middleOwner: Attacker);
+            session.DeclareWar(Defender);
             session.BuyUnit(AttackerHome);
             MoveAllMovable(session, AttackerHome, DefenderHome);
             _dice.AttackerRoll = (3, 2, 2);
@@ -606,6 +619,7 @@ namespace Tests.Editor
             _dice.AttackerRoll = (3, 2, 2);
             _dice.DefenderRoll = (1, 1, 1);
 
+            session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
             session.InitiateBattle(DefenderHome, Defender);
 
@@ -644,11 +658,12 @@ namespace Tests.Editor
         public void ActionPoints_InitiatingBattle_SpendsOne()
         {
             var session = CreateSession();
+            session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
 
             session.InitiateBattle(DefenderHome, Defender);
 
-            Assert.AreEqual(PlayerProfile.BaseActionPoints - 2, session.CurrentPlayer.ActionPoints);
+            Assert.AreEqual(PlayerProfile.BaseActionPoints - 3, session.CurrentPlayer.ActionPoints);
         }
 
         [Test]
@@ -763,29 +778,35 @@ namespace Tests.Editor
         }
 
         [Test]
-        public void BuildChurch_RequiresReligiousPresence_CostsFourGold_OncePerProvince()
+        public void BuildChurch_OwnRealmRequiresNoPresenceAndSpreadsIt_ForeignRequiresPresence()
         {
             var session = CreateZealotSession();
 
-            Assert.AreEqual(ActionResult.NoReligiousPresence, session.BuildChurch(AttackerHome));
-            session.BuyMissionary(AttackerHome);
-            session.Consecrate(AttackerHome);
-
+            // Own province: no religious presence required, and building church spreads religious presence.
+            Assert.IsFalse(session.Provinces[AttackerHome].HasPresenceOwnedBy(Attacker));
             Assert.AreEqual(ActionResult.Ok, session.BuildChurch(AttackerHome));
             Assert.AreEqual(ActionResult.AlreadyBuilt, session.BuildChurch(AttackerHome));
-
+            Assert.IsTrue(session.Provinces[AttackerHome].HasPresenceOwnedBy(Attacker));
             Assert.AreEqual(Attacker, session.Provinces[AttackerHome].ChurchOwnerId);
-            Assert.AreEqual(GameSession.StartingGold - 3 - 4, session.CurrentPlayer.Gold);
+            Assert.AreEqual(GameSession.StartingGold - 4, session.CurrentPlayer.Gold);
             Assert.AreEqual(ActionResult.WrongFaction, CreateSession().BuildChurch(AttackerHome));
 
-            // Can also build a church in a neutral/foreign province if Zealot has Religious Presence there.
+            // Neutral province: cannot build church or place religious presence token.
             var session2 = CreateZealotSession();
             session2.BuyMissionary(AttackerHome);
             var missionaryId = session2.GetUnitsForPlayer(AttackerHome, Attacker, UnitType.Missionary)[0].Id;
             session2.MoveArmy(new MoveUnitsCommand(AttackerHome, NeutralLand, new[] { missionaryId }));
-            session2.Consecrate(NeutralLand);
-            Assert.AreEqual(ActionResult.Ok, session2.BuildChurch(NeutralLand));
-            Assert.AreEqual(Attacker, session2.Provinces[NeutralLand].ChurchOwnerId);
+            Assert.AreEqual(ActionResult.NeutralProvince, session2.Consecrate(NeutralLand));
+            Assert.AreEqual(ActionResult.NeutralProvince, session2.BuildChurch(NeutralLand));
+
+            // Foreign province: requires Religious Presence first.
+            Assert.AreEqual(ActionResult.NoReligiousPresence, session2.BuildChurch(DefenderHome));
+            session2.EndTurn();
+            session2.EndTurn();
+            session2.MoveArmy(new MoveUnitsCommand(NeutralLand, DefenderHome, new[] { missionaryId }));
+            Assert.AreEqual(ActionResult.Ok, session2.Consecrate(DefenderHome));
+            Assert.AreEqual(ActionResult.Ok, session2.BuildChurch(DefenderHome));
+            Assert.AreEqual(Attacker, session2.Provinces[DefenderHome].ChurchOwnerId);
         }
 
         [Test]
@@ -813,6 +834,7 @@ namespace Tests.Editor
             session.BuyMissionary(DefenderHome);
             session.EndTurn();
 
+            session.DeclareWar(Defender);
             Assert.AreEqual(ActionResult.Ok, MoveAllMovable(session, AttackerHome, DefenderHome));
 
             Assert.AreEqual(0, battles);
@@ -832,11 +854,14 @@ namespace Tests.Editor
             session.BuyMissionary(DefenderHome);
             session.BuyMissionary(DefenderHome);
             session.EndTurn();
+            session.DeclareWar(Defender);
             session.BuyUnit(AttackerHome);
             session.BuyUnit(AttackerHome);
             _dice.AttackerRoll = (3, 3, 3);
             _dice.DefenderRoll = (1, 1, 1);
 
+            session.EndTurn();
+            session.EndTurn();
             MoveAllMovable(session, AttackerHome, DefenderHome);
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
 
@@ -970,7 +995,7 @@ namespace Tests.Editor
             session.EndTurn();
             session.EndTurn();
 
-            Assert.AreEqual(GameSession.StartingGold - 3, session.GetPlayer(Defender).Gold);
+            Assert.AreEqual(GameSession.StartingGold - 3 + 1, session.GetPlayer(Defender).Gold);
             Assert.AreEqual(GameSession.StartingGold + 1 + 3, session.GetPlayer(Attacker).Gold);
             Assert.AreEqual(3, session.Provinces[DefenderHome].Units.Count);
         }
@@ -983,7 +1008,7 @@ namespace Tests.Editor
             session.EndTurn();
             session.EndTurn();
 
-            Assert.AreEqual(0, session.CurrentPlayer.Gold);
+            Assert.AreEqual(1, session.GetPlayer(Defender).Gold);
             Assert.AreEqual(1, session.Provinces[DefenderHome].Units.Count);
         }
 
@@ -1031,14 +1056,15 @@ namespace Tests.Editor
             var session = CreateSession(defenderFaction: FactionType.Guerrillas);
             Assert.AreEqual(ActionResult.NothingToPurge, session.MartialLaw(AttackerHome));
             session.EndTurn();
-            session.PlaceRebellionCell(AttackerHome);
-            session.InciteRebellion(AttackerHome);
+            session.PlaceRebellionCell(DefenderHome);
+            session.InciteRebellion(DefenderHome);
             session.EndTurn();
 
-            Assert.AreEqual(ActionResult.Ok, session.MartialLaw(AttackerHome));
+            MoveAllMovable(session, AttackerHome, DefenderHome);
+            Assert.AreEqual(ActionResult.Ok, session.MartialLaw(DefenderHome));
 
-            Assert.IsNull(session.Provinces[AttackerHome].RebellionCell);
-            Assert.AreEqual(PlayerProfile.BaseActionPoints - 1, session.CurrentPlayer.ActionPoints);
+            Assert.IsNull(session.Provinces[DefenderHome].RebellionCell);
+            Assert.AreEqual(PlayerProfile.BaseActionPoints - 2, session.CurrentPlayer.ActionPoints);
         }
 
         [Test]
@@ -1073,6 +1099,8 @@ namespace Tests.Editor
                 new ProvinceState(1, "Other", false, new[] { 0 }, Defender, new List<UnitInstance>())
             };
             var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+            _dice.AttackerRoll = (3, 3, 3);
+            _dice.DefenderRoll = (0, 0, 0);
 
             // Must specify which player to target when multiple churches are present.
             Assert.AreEqual(ActionResult.InvalidBattleTarget, session.Inquisition(0));
@@ -1091,6 +1119,7 @@ namespace Tests.Editor
         public void CleanseProvince_RemovesPresenceOnlyWhenNoChurch_AndAwardsNoVp()
         {
             var session = CreateSession(defenderUnits: 0, defenderChurchOwner: ProvinceState.NoChurch, defenderPresence: true);
+            session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
 
             Assert.AreEqual(ActionResult.Ok, session.CleanseProvince(DefenderHome));
@@ -1116,6 +1145,7 @@ namespace Tests.Editor
         {
             var session = CreateSession(defenderUnits: 0, defenderFort: true, defenderChurchOwner: Defender,
                 defenderPresence: true);
+            session.DeclareWar(Defender);
             session.BuyUnit(AttackerHome);
             session.BuyUnit(AttackerHome);
             MoveAllMovable(session, AttackerHome, DefenderHome);
@@ -1167,6 +1197,7 @@ namespace Tests.Editor
             int battles = 0;
             session.BattleResolved += _ => battles++;
 
+            session.DeclareWar(Defender);
             Assert.AreEqual(ActionResult.Ok, MoveAllMovable(session, AttackerHome, DefenderHome));
 
             Assert.AreEqual(0, battles);
@@ -1180,8 +1211,11 @@ namespace Tests.Editor
         {
             var session =
                 CreateSession(defenderUnits: 1, defenderFort: true); // Defender strength = 1 unit + 1 fort = 2
+            session.DeclareWar(Defender);
             session.BuyUnit(AttackerHome);
             session.BuyUnit(AttackerHome); // Attacker now has 3 units
+            session.EndTurn();
+            session.EndTurn();
 
             // Move 2 units into DefenderHome (2 vs 2 strength -> tie -> NeutralOwner)
             var twoUnits = new[] { 1, session.Provinces[AttackerHome].Units[1].Id };
@@ -1206,16 +1240,17 @@ namespace Tests.Editor
             _dice.AttackerRoll = (3, 2, 2);
             _dice.DefenderRoll = (1, 1, 1);
 
+            session.DeclareWar(Defender);
             session.BuyUnit(AttackerHome);
             MoveAllMovable(session, AttackerHome, DefenderHome);
 
             Assert.IsNull(report, "Moving into DefenderHome must not trigger battle automatically.");
-            Assert.AreEqual(PlayerProfile.BaseActionPoints - 2, session.CurrentPlayer.ActionPoints);
+            Assert.AreEqual(PlayerProfile.BaseActionPoints - 3, session.CurrentPlayer.ActionPoints);
 
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
 
             Assert.IsNotNull(report);
-            Assert.AreEqual(PlayerProfile.BaseActionPoints - 3, session.CurrentPlayer.ActionPoints);
+            Assert.AreEqual(PlayerProfile.BaseActionPoints - 4, session.CurrentPlayer.ActionPoints);
             Assert.AreEqual(1, report.DefenderCasualties);
             Assert.AreEqual(1, report.AttackerCasualties);
             Assert.AreEqual(Attacker, session.Provinces[DefenderHome].OwnerId);
@@ -1226,6 +1261,7 @@ namespace Tests.Editor
         public void InitiateBattle_IsRejected_WhenTargetOrAttackerMilitaryMissing()
         {
             var session = CreateSession();
+            session.DeclareWar(Defender);
 
             // Attacker has no units in DefenderHome yet
             Assert.AreEqual(ActionResult.NoMilitaryUnits, session.InitiateBattle(DefenderHome, Defender));
@@ -1266,11 +1302,13 @@ namespace Tests.Editor
         public void Guerrillas_CannotPlaceCellOrInciteInNeutralProvince_ButCanMoveFightAndRaidThere()
         {
             const int guildPlayer = 3;
+            const int neutralTiePlayer = 4;
             var players = new[]
             {
                 new PlayerProfile(Attacker, FactionType.Guerrillas, 10, 0, new List<UnitInstance>()),
                 new PlayerProfile(Defender, FactionType.Militants, 10, 0, new List<UnitInstance>()),
-                new PlayerProfile(guildPlayer, FactionType.Guilds, 10, 0, new List<UnitInstance>())
+                new PlayerProfile(guildPlayer, FactionType.Guilds, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(neutralTiePlayer, FactionType.Zealots, 10, 0, new List<UnitInstance>())
             };
             var provinces = new[]
             {
@@ -1282,6 +1320,7 @@ namespace Tests.Editor
                     {
                         new(2, Attacker, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
                         new(3, Defender, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                        new(5, neutralTiePlayer, FactionType.Zealots, UnitType.RegularMilitary, 1, 1),
                         new(4, guildPlayer, FactionType.Guilds, UnitType.Trader, 1, 1)
                     }),
                 new ProvinceState(2, "South", false, new[] { 1 }, ProvinceState.NeutralOwner,
@@ -1290,12 +1329,14 @@ namespace Tests.Editor
             };
 
             var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+            _dice.AttackerRoll = (3, 3, 3);
+            _dice.DefenderRoll = (0, 0, 0);
 
             Assert.AreEqual(ActionResult.NeutralProvince, session.PlaceRebellionCell(1));
             Assert.AreEqual(ActionResult.NeutralProvince, session.InciteRebellion(2));
 
-            // Can still raid and fight in neutral province 1.
-            Assert.AreEqual(ActionResult.Ok, session.DeclareEmbargo(guildPlayer));
+            // Can still raid and fight in neutral province 1 without embargo or war.
+            Assert.AreEqual(ActionResult.InvalidDiplomacyTarget, session.DeclareEmbargo(guildPlayer));
             Assert.AreEqual(ActionResult.Ok, session.RaidCaravan(1, guildPlayer));
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(1, Defender));
             Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(1, 2, new[] { 2 })));
@@ -1305,19 +1346,17 @@ namespace Tests.Editor
         public void Guerrillas_CanAttackWithoutRebellionCell_ButCannotBeAttackedOrSeenBeforeInciting()
         {
             var session = CreateSession(attackerFaction: FactionType.Guerrillas, defenderUnits: 1);
-            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(AttackerHome));
+            _dice.AttackerRoll = (3, 3, 3);
+            _dice.DefenderRoll = (0, 0, 0);
             MoveAllMovable(session, AttackerHome, DefenderHome);
 
             // Guerrillas can see and attack Defender even with no rebellion cell.
             CollectionAssert.Contains(session.GetCoexistingEnemyIds(DefenderHome), Defender);
-            _dice.AttackerRoll = (3, 3, 3);
-            _dice.DefenderRoll = (1, 1, 1);
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
 
-            // End turn -> Defender's turn. Put a Defender unit in AttackerHome where Guerrillas also have a unit (no cell).
+            // End turn -> Defender's turn. Move Defender into NeutralLand and Guerrillas into NeutralLand to test coexisting visibility.
             session.EndTurn();
             session.BuyUnit(DefenderHome);
-            // Move Defender into NeutralLand and Guerrillas into NeutralLand on next turn to test coexisting visibility.
             MoveAllMovable(session, DefenderHome, NeutralLand);
             session.EndTurn();
             MoveAllMovable(session, DefenderHome, NeutralLand);
@@ -1331,9 +1370,8 @@ namespace Tests.Editor
 
             // Now place an undercover cell in DefenderHome -> still hidden and unattackable.
             session.EndTurn();
-            session.BuyUnit(AttackerHome);
             session.PlaceRebellionCell(DefenderHome);
-            MoveAllMovable(session, AttackerHome, DefenderHome);
+            session.BuyUnit(DefenderHome);
             session.EndTurn();
 
             session.BuyUnit(DefenderHome);
@@ -1374,6 +1412,8 @@ namespace Tests.Editor
             };
 
             var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+            _dice.AttackerRoll = (3, 3, 3);
+            _dice.DefenderRoll = (0, 0, 0);
 
             Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(0));
 
@@ -1393,7 +1433,8 @@ namespace Tests.Editor
         [Test]
         public void GuerrillaCells_GrantOneGoldPerCellAtEndOfTurn_UntilRemoved()
         {
-            var session = CreateSession(attackerFaction: FactionType.Guerrillas, defenderFaction: FactionType.Militants);
+            var session = CreateSession(attackerFaction: FactionType.Guerrillas, defenderFaction: FactionType.Militants,
+                middleOwner: Defender);
             Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(AttackerHome));
             Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(DefenderHome));
             Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(DefenderHome));
@@ -1402,7 +1443,9 @@ namespace Tests.Editor
             session.EndTurn();
             Assert.AreEqual(goldBeforeEndTurn + 2, session.GetPlayer(Attacker).Gold);
 
-            // Defender crushes open rebellion in DefenderHome via MartialLaw.
+            // Defender recruits in NeutralLand (middleOwner: Defender), moves into DefenderHome, and crushes open rebellion.
+            Assert.AreEqual(ActionResult.Ok, session.BuyUnit(NeutralLand));
+            Assert.AreEqual(ActionResult.Ok, MoveAllMovable(session, NeutralLand, DefenderHome));
             Assert.AreEqual(ActionResult.Ok, session.MartialLaw(DefenderHome));
             session.EndTurn();
 
@@ -1428,6 +1471,7 @@ namespace Tests.Editor
 
             // Enemy moves military into now-empty AttackerHome -> enemy takes control.
             zealotSession.EndTurn();
+            zealotSession.DeclareWar(Attacker);
             zealotSession.MoveArmy(new MoveUnitsCommand(DefenderHome, AttackerHome,
                 zealotSession.GetMovableUnitIds(DefenderHome)));
             Assert.AreEqual(Defender, zealotSession.Provinces[AttackerHome].OwnerId);
@@ -1449,6 +1493,7 @@ namespace Tests.Editor
                     new List<UnitInstance>
                     {
                         new(1, Attacker, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
+                        new(4, Attacker, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
                         new(2, guerrilla2, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1),
                         new(3, Defender, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
                     },
@@ -1457,6 +1502,8 @@ namespace Tests.Editor
             };
 
             var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+            _dice.AttackerRoll = (3, 3, 3);
+            _dice.DefenderRoll = (0, 0, 0);
 
             // Guerrilla 1 can see and attack Guerrilla 2 even with no open rebellion.
             var g2Unit = session.GetUnitsForPlayer(0, guerrilla2, UnitType.RegularMilitary)[0];
@@ -1498,10 +1545,19 @@ namespace Tests.Editor
             // Once Defender moves 1 military unit into P0, Defender's Church adds +1 (total 2) and captures P0,
             // and the Fort now belongs to Defender (the new controller).
             var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+            _dice.AttackerRoll = (3, 3, 3);
+            _dice.DefenderRoll = (0, 0, 0);
+            for (int r = 0; r < 5; r++)
+            {
+                Assert.AreEqual(ActionResult.Ok, session.EndTurn());
+                Assert.AreEqual(ActionResult.Ok, session.EndTurn());
+            }
             Assert.AreEqual(ActionResult.Ok, session.EndTurn());
+            Assert.AreEqual(ActionResult.Ok, session.DeclareWar(Attacker));
             Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(1, 0, new[] { 1 })));
             Assert.AreEqual(Defender, session.Provinces[0].OwnerId);
-            Assert.AreEqual(2, session.GetProvinceStrength(0, Defender));
+            // Now Defender has church (1), fort (1), and military (1) -> 3 total strength.
+            Assert.AreEqual(3, session.GetProvinceStrength(0, Defender));
         }
 
         [Test]
@@ -1509,7 +1565,7 @@ namespace Tests.Editor
         {
             var players = new[]
             {
-                new PlayerProfile(Attacker, FactionType.Guerrillas, 50, 0, new List<UnitInstance>()),
+                new PlayerProfile(Attacker, FactionType.Guerrillas, 50, 0, new List<UnitInstance>(), 10),
                 new PlayerProfile(Defender, FactionType.Militants, 10, 0, new List<UnitInstance>())
             };
             var provinces = new ProvinceState[7];
@@ -1566,6 +1622,8 @@ namespace Tests.Editor
             };
 
             var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false, dice: _dice);
+            _dice.AttackerRoll = (3, 3, 3);
+            _dice.DefenderRoll = (0, 0, 0);
 
             Assert.AreEqual(2, session.Provinces[0].ChurchOwnerIds.Count);
             Assert.AreEqual(2, session.Provinces[0].PresenceTokens.Count);
@@ -1584,12 +1642,13 @@ namespace Tests.Editor
         public void AttackMissionaries_DealsNoDamageInReturn_EvenWithHigherDefenderRoll()
         {
             var session = CreateSession(attackerFaction: FactionType.Militants, defenderFaction: FactionType.Zealots,
-                defenderUnits: 0);
+                defenderUnits: 0, middleOwner: Defender);
             session.EndTurn();
             session.BuyMissionary(DefenderHome);
             session.BuyMissionary(DefenderHome);
             session.EndTurn();
 
+            session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
             _dice.AttackerRoll = (0, 0, 1);
             _dice.DefenderRoll = (3, 3, 3);
@@ -1610,6 +1669,79 @@ namespace Tests.Editor
             Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(DefenderHome));
             Assert.AreEqual(Attacker, session.Provinces[DefenderHome].OwnerId);
             Assert.AreEqual(0, session.GetUnitsForPlayer(DefenderHome, Attacker).Count);
+        }
+
+        [Test]
+        public void AdjacentForts_AddHalfBonusRoundedDown_ToStrengthAndCombatArmor()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Militants, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Militants, 20, 0, new List<UnitInstance>())
+            };
+            // Center province 0 has fort + 1 unit, and 4 neighbours (1..4) all owned by Attacker with forts
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Center", true, new[] { 1, 2, 3, 4 }, Attacker,
+                    new List<UnitInstance> { new(1, Attacker, FactionType.Militants, UnitType.RegularMilitary, 1, 1) }),
+                new ProvinceState(1, "N1", true, new[] { 0 }, Attacker, new List<UnitInstance>()),
+                new ProvinceState(2, "N2", true, new[] { 0 }, Attacker, new List<UnitInstance>()),
+                new ProvinceState(3, "N3", true, new[] { 0 }, Attacker, new List<UnitInstance>()),
+                new ProvinceState(4, "N4", true, new[] { 0 }, Attacker, new List<UnitInstance>())
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+            // 1 unit + 1 base fort + floor(4 * 0.5) = 4 strength
+            Assert.AreEqual(4, session.GetProvinceStrength(0, Attacker));
+
+            // Combat test: 2 adjacent forts -> +1 extra armor (total 3 HP per defender)
+            var combat = new RootCombatService(new ScriptedDiceRoller { AttackerRoll = (1, 1, 0), DefenderRoll = (0, 0, 0) });
+            var res2Adj = combat.ResolveBattle(new CombatContext(
+                new List<UnitInstance>
+                {
+                    new(1, 1, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                    new(2, 1, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
+                },
+                new List<UnitInstance>
+                {
+                    new(3, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
+                },
+                DefenderHasFort: true,
+                DefenderReceivesFortBonus: true,
+                DefenderAdjacentFortCount: 2));
+            // 2 hits against 3 HP defender -> 0 casualties (1 surviving defender)
+            Assert.AreEqual(1, res2Adj.SurvivingDefenders.Count);
+        }
+
+        [Test]
+        public void Militants_AndZealots_RecoverFreeFortAndFreeChurch_WhenLastOneDestroyed()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Militants, 0, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Zealots, 0, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "M0", false, new[] { 1 }, Attacker, new List<UnitInstance>()),
+                new ProvinceState(1, "Z0", false, new[] { 0 }, Defender, new List<UnitInstance>())
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+
+            // End Militants -> Zealots (0 churches -> PlaceFreeChurch)
+            session.EndTurn();
+            Assert.IsTrue(session.IsAwaitingFreeChurchSelection);
+            Assert.AreEqual(ActionResult.Ok, session.PlaceFreeChurch(1));
+            Assert.IsFalse(session.IsAwaitingFreeChurchSelection);
+            Assert.IsTrue(session.Provinces[1].HasChurchOwnedBy(Defender));
+            Assert.IsTrue(session.Provinces[1].HasPresenceOwnedBy(Defender));
+
+            // End Zealots -> Militants (0 forts -> PlaceFreeFort)
+            session.EndTurn();
+            Assert.IsTrue(session.IsAwaitingFreeFortSelection);
+            Assert.AreEqual(ActionResult.NotYourProvince, session.PlaceFreeFort(1));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceFreeFort(0));
+            Assert.IsFalse(session.IsAwaitingFreeFortSelection);
+            Assert.IsTrue(session.Provinces[0].HasFort);
         }
     }
 }

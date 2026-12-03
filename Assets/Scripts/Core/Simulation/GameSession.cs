@@ -43,6 +43,7 @@ namespace Core.Simulation
         private readonly FactionActionHandler _factionActions;
         private readonly GuildCommerceHandler _guildCommerce;
         private readonly TurnAndCrisisHandler _turnAndCrisis;
+        private readonly DiplomacyHandler _diplomacy;
 
         public event Action StateChanged
         {
@@ -75,6 +76,7 @@ namespace Core.Simulation
         }
 
         public GameBalanceConfig Config => _state.Config;
+        public IReadOnlyList<PlayerProfile> Players => _state.Players;
         public IReadOnlyList<ProvinceState> Provinces => _state.Provinces;
         public PlayerProfile CurrentPlayer => _state.CurrentPlayer;
         public int TurnNumber => _state.TurnNumber;
@@ -106,6 +108,7 @@ namespace Core.Simulation
             _factionActions = new FactionActionHandler(_state, contestDice, OnPossibleCrisisTrigger);
             _guildCommerce = new GuildCommerceHandler(_state, _movement, OnPossibleCrisisTrigger);
             _turnAndCrisis = new TurnAndCrisisHandler(_state, crisisDirector, rulesets, _guildCommerce);
+            _diplomacy = new DiplomacyHandler(_state);
         }
 
         private void OnPossibleCrisisTrigger(int forcingPlayerId) =>
@@ -124,12 +127,33 @@ namespace Core.Simulation
             _guildCommerce.CountPlayerUnitsOfType(playerId, type);
 
         public bool IsEmbargoedBy(int targetOwnerId, int guildPlayerId) =>
-            _state.ActiveEmbargoes.Contains((targetOwnerId, guildPlayerId));
+            _state.IsEmbargoedBy(targetOwnerId, guildPlayerId);
+
+        public bool HasEmbargoBetween(int playerA, int playerB) =>
+            _state.HasEmbargoBetween(playerA, playerB);
+
+        public bool AreAtWar(int playerA, int playerB) =>
+            _state.AreAtWar(playerA, playerB);
+
+        public bool HasOpenBorders(int playerA, int playerB) =>
+            _state.HasOpenBorders(playerA, playerB);
+
+        public WarRelation GetWarRelation(int playerA, int playerB) =>
+            _state.GetWarRelation(playerA, playerB);
+
+        public OpenBordersAgreement GetOpenBordersAgreement(int playerA, int playerB) =>
+            _state.GetOpenBordersAgreement(playerA, playerB);
+
+        public EmbargoAgreement GetEmbargoAgreement(int embargoerId, int targetId) =>
+            _state.GetEmbargoAgreement(embargoerId, targetId);
+
+        public bool CanMilitaryEnter(int moverId, int targetOwnerId) =>
+            _state.CanMilitaryEnter(moverId, targetOwnerId);
 
         public int GetProvinceStrength(int provinceId, int playerId) =>
             GetPlayer(playerId) == null
                 ? 0
-                : BoardHegemonyEvaluator.CalculateStrength(_state.Provinces[provinceId], playerId);
+                : BoardHegemonyEvaluator.CalculateStrength(_state.Provinces[provinceId], playerId, _state.Provinces);
 
         public List<UnitInstance> GetUnitsForPlayer(int provinceId, int playerId, UnitType? typeFilter = null) =>
             _movement.GetUnitsForPlayer(provinceId, playerId, typeFilter);
@@ -346,8 +370,24 @@ namespace Core.Simulation
         public ActionResult RunCaravan(IReadOnlyList<int> path) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.RunCaravan(path);
 
-        public ActionResult DeclareEmbargo(int guildPlayerId) =>
-            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.DeclareEmbargo(guildPlayerId);
+        // Diplomacy
+        public ActionResult DeclareWar(int targetPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.DeclareWar(targetPlayerId);
+
+        public ActionResult MakeTruce(int targetPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.MakeTruce(targetPlayerId);
+
+        public ActionResult SignOpenBorders(int targetPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.SignOpenBorders(targetPlayerId);
+
+        public ActionResult RepealOpenBorders(int targetPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.RepealOpenBorders(targetPlayerId);
+
+        public ActionResult DeclareEmbargo(int targetPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.DeclareEmbargo(targetPlayerId);
+
+        public ActionResult RepealEmbargo(int targetPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.RepealEmbargo(targetPlayerId);
 
         public ActionResult RaidCaravan(int provinceId, int guildPlayerId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.RaidCaravan(provinceId, guildPlayerId);
@@ -393,21 +433,71 @@ namespace Core.Simulation
         public bool HasAssignedCaravan(int provinceId, int playerId) =>
             _guildCommerce.HasAssignedCaravan(provinceId, playerId);
 
+        public bool HasCaravanNeedingReassignment(int provinceId, int playerId) =>
+            _guildCommerce.HasCaravanNeedingReassignment(provinceId, playerId);
+
         public IReadOnlyList<int> GetAssignedCaravanPath(int provinceId, int playerId) =>
             _guildCommerce.GetAssignedCaravanPath(provinceId, playerId);
 
         public ActionResult AdvanceCaravan(int provinceId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.AdvanceCaravan(provinceId);
 
+        public GuildRecoveryMode PendingGuildRecoveryMode =>
+            IsSetupComplete && !IsGameOver && _state.PendingGuildRecoveryPlayerId == CurrentPlayer.PlayerId
+                ? _state.PendingGuildRecoveryMode
+                : GuildRecoveryMode.None;
+
         public bool IsAwaitingGuildCapitalSelection =>
-            IsSetupComplete && !IsGameOver
-                            && _state.PendingGuildCapitalPlayerId == CurrentPlayer.PlayerId
-                            && _state.PendingGuildTransitionPostsRemaining > 0;
+            PendingGuildRecoveryMode == GuildRecoveryMode.PlaceTradingPost
+            && _state.PendingGuildRecoveryRemaining > 0;
 
         public int PendingGuildTransitionPostsRemaining =>
-            IsAwaitingGuildCapitalSelection ? _state.PendingGuildTransitionPostsRemaining : 0;
+            IsAwaitingGuildCapitalSelection ? _state.PendingGuildRecoveryRemaining : 0;
+
+        public bool IsAwaitingGuildTraderSelection =>
+            PendingGuildRecoveryMode == GuildRecoveryMode.PlaceTrader;
+
+        public bool IsAwaitingGuildDescentSelection =>
+            PendingGuildRecoveryMode == GuildRecoveryMode.DescendToGuerrillaCells
+            && _state.PendingGuildRecoveryRemaining > 0;
+
+        public bool IsAwaitingFreeChurchSelection =>
+            PendingGuildRecoveryMode == GuildRecoveryMode.PlaceFreeChurch;
+
+        public bool IsAwaitingFreeFortSelection =>
+            PendingGuildRecoveryMode == GuildRecoveryMode.PlaceFreeFort;
+
+        public int PendingGuildDescentRemaining =>
+            IsAwaitingGuildDescentSelection ? _state.PendingGuildRecoveryRemaining : 0;
+
+        public bool CanPlaceRecoveryTradingPost(int provinceId) =>
+            IsAwaitingGuildCapitalSelection && _guildCommerce.CanPlaceFreeTradingPost(provinceId, CurrentPlayer.PlayerId);
+
+        public bool CanPlaceRecoveryTrader(int provinceId) =>
+            IsAwaitingGuildTraderSelection && _guildCommerce.CanPlaceFreeTrader(provinceId, CurrentPlayer.PlayerId);
+
+        public bool CanPlaceGuildDescentCell(int provinceId) =>
+            IsAwaitingGuildDescentSelection && _turnAndCrisis.CanPlaceGuildDescentCell(provinceId, CurrentPlayer.PlayerId);
+
+        public bool CanPlaceFreeChurch(int provinceId) =>
+            IsAwaitingFreeChurchSelection && _turnAndCrisis.CanPlaceFreeChurch(provinceId, CurrentPlayer.PlayerId);
+
+        public bool CanPlaceFreeFort(int provinceId) =>
+            IsAwaitingFreeFortSelection && _turnAndCrisis.CanPlaceFreeFort(provinceId, CurrentPlayer.PlayerId);
 
         public ActionResult PlaceTransitionTradingPost(int provinceId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.PlaceTransitionTradingPost(provinceId);
+
+        public ActionResult PlaceFreeTrader(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.PlaceFreeTrader(provinceId);
+
+        public ActionResult PlaceGuildDescentCell(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.PlaceGuildDescentCell(provinceId);
+
+        public ActionResult PlaceFreeChurch(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.PlaceFreeChurch(provinceId);
+
+        public ActionResult PlaceFreeFort(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.PlaceFreeFort(provinceId);
     }
 }

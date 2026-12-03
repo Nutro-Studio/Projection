@@ -85,14 +85,26 @@ namespace Core.Actions
 
             var province = _state.Provinces[provinceId];
             var player = _state.CurrentPlayer;
-            if (!province.HasPresenceOwnedBy(player.PlayerId))
+            if (province.OwnerId == ProvinceState.NeutralOwner)
+            {
+                return ActionResult.NeutralProvince;
+            }
+
+            bool isOwnProvince = province.OwnerId == player.PlayerId;
+            if (!isOwnProvince && !province.HasPresenceOwnedBy(player.PlayerId))
             {
                 return ActionResult.NoReligiousPresence;
             }
             if (province.HasChurchOwnedBy(player.PlayerId)) return ActionResult.AlreadyBuilt;
             if (player.Gold < _state.Config.ChurchCost) return ActionResult.NotEnoughGold;
 
-            _state.SetProvince(province.WithAddedChurch(player.PlayerId));
+            var updated = province.WithAddedChurch(player.PlayerId);
+            if (isOwnProvince)
+            {
+                updated = updated.WithAddedPresence(player.PlayerId);
+            }
+
+            _state.SetProvince(updated);
             _state.AddGold(_state.CurrentPlayerIndex, -_state.Config.ChurchCost);
             _state.AddVictoryPoints(_state.CurrentPlayerIndex, _state.Config.BuildChurchVp);
             _state.SpendActionPoint();
@@ -106,6 +118,11 @@ namespace Core.Actions
             if (check != ActionResult.Ok) return check;
 
             var province = _state.Provinces[provinceId];
+            if (province.OwnerId == ProvinceState.NeutralOwner)
+            {
+                return ActionResult.NeutralProvince;
+            }
+
             int playerId = _state.CurrentPlayer.PlayerId;
             if (IndexOfPlayerUnitType(province.Units, playerId, UnitType.Missionary) < 0)
             {
@@ -130,6 +147,7 @@ namespace Core.Actions
 
             int missionariesPresent = 0;
             int enemyMilitaryCount = 0;
+            bool hasOpenBordersTarget = false;
             for (int i = 0; i < province.Units.Count; i++)
             {
                 var unit = province.Units[i];
@@ -146,13 +164,22 @@ namespace Core.Actions
                         continue;
                     }
 
+                    if (_state.HasOpenBorders(player.PlayerId, unit.OwnerPlayerId))
+                    {
+                        hasOpenBordersTarget = true;
+                        continue;
+                    }
+
                     enemyMilitaryCount++;
                 }
             }
 
             if (missionariesPresent == 0) return ActionResult.NoMissionary;
             if (missionaryCount <= 0 || missionaryCount > missionariesPresent) return ActionResult.InvalidUnitSelection;
-            if (enemyMilitaryCount == 0) return ActionResult.NoTargetUnits;
+            if (enemyMilitaryCount == 0)
+            {
+                return hasOpenBordersTarget ? ActionResult.OpenBordersActive : ActionResult.NoTargetUnits;
+            }
 
             var (z1, z2, z3) = _contestDice.Roll3D4();
             var (e1, e2, e3) = _contestDice.Roll3D4();
@@ -186,7 +213,7 @@ namespace Core.Actions
                     var owner = _state.GetPlayer(unit.OwnerPlayerId);
                     bool isHidden = owner != null && ProvinceVisibility.IsGuerrillaHiddenInProvince(
                         province, unit.OwnerPlayerId, owner.Faction, player.PlayerId, player.Faction);
-                    if (!isHidden)
+                    if (!isHidden && !_state.HasOpenBorders(player.PlayerId, unit.OwnerPlayerId))
                     {
                         updatedUnits.Add(unit with { OwnerPlayerId = player.PlayerId, HasActed = true });
                         convertedSoFar++;
@@ -380,6 +407,11 @@ namespace Core.Actions
             if (check != ActionResult.Ok) return check;
 
             var province = _state.Provinces[provinceId];
+            if (province.OwnerId == ProvinceState.NeutralOwner)
+            {
+                return ActionResult.NeutralProvince;
+            }
+
             int playerId = _state.CurrentPlayer.PlayerId;
 
             int resolvedTarget;
@@ -406,6 +438,11 @@ namespace Core.Actions
                 if (targets.Count == 0) return ActionResult.NothingToPurge;
                 if (targets.Count > 1) return ActionResult.InvalidBattleTarget;
                 resolvedTarget = targets[0];
+            }
+
+            if (_state.HasOpenBorders(playerId, resolvedTarget))
+            {
+                return ActionResult.OpenBordersActive;
             }
 
             _state.SetProvince(province.WithoutChurch(resolvedTarget).WithoutPresence(resolvedTarget));
@@ -438,6 +475,11 @@ namespace Core.Actions
                 if (targets.Count == 0) return ActionResult.NothingToPurge;
                 if (targets.Count > 1) return ActionResult.InvalidBattleTarget;
                 resolvedTarget = targets[0];
+            }
+
+            if (_state.HasOpenBorders(player.PlayerId, resolvedTarget))
+            {
+                return ActionResult.OpenBordersActive;
             }
 
             _state.SetProvince(province.WithoutPresence(resolvedTarget));

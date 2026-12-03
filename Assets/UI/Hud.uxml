@@ -10,6 +10,7 @@
             <ui:VisualElement class="icon icon--vp" />
             <ui:Label name="vp-label" class="top-text" />
             <ui:Button name="faction-shift-button" text="Revolution" class="action-button action-button--compact top-shift-button" focusable="false" />
+            <ui:Button name="diplomacy-button" text="Diplomacy" class="action-button action-button--compact top-shift-button" focusable="false" />
             <ui:VisualElement class="icon icon--turn top-end" />
             <ui:Label name="turn-label" class="top-text top-text--last" />
         </ui:VisualElement>
@@ -59,6 +60,17 @@
                 <ui:Label name="shift-subtitle" class="card-text" />
                 <ui:VisualElement name="shift-actions-container" class="actions-container" />
                 <ui:Button name="shift-close-button" text="Close" class="action-button" focusable="false" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="diplomacy-overlay" class="layer overlay">
+            <ui:VisualElement class="card card--dark shift-card diplomacy-card">
+                <ui:Label name="diplomacy-title" text="Diplomacy" class="card-title" />
+                <ui:Label name="diplomacy-subtitle" class="card-text" />
+                <ui:ScrollView name="diplomacy-scroll" class="diplomacy-scroll">
+                    <ui:VisualElement name="diplomacy-actions-container" class="actions-container" />
+                </ui:ScrollView>
+                <ui:Button name="diplomacy-close-button" text="Close" class="action-button" focusable="false" />
             </ui:VisualElement>
         </ui:VisualElement>
 

@@ -11,7 +11,11 @@ namespace Presentation.Hud
         None,
         Move,
         Caravan,
-        SelectGuildPostCapital
+        SelectGuildPostCapital,
+        SelectGuildTrader,
+        SelectGuildDescentCell,
+        SelectFreeChurch,
+        SelectFreeFort
     }
 
     /// <summary>
@@ -33,11 +37,20 @@ namespace Presentation.Hud
         public UnitType? SelectedUnitType { get; private set; }
         public bool HasUnitSelection => SelectedProvinceId != NoSelection && SelectedUnitType.HasValue;
         public bool IsShiftDialogOpen { get; private set; }
+        public bool IsDiplomacyDialogOpen { get; private set; }
+        public const int NoDiplomacyTarget = -1;
+        public int SelectedDiplomacyTargetId { get; private set; } = NoDiplomacyTarget;
         public ActionResult LastResult { get; private set; } = ActionResult.Ok;
 
         public bool IsTargetingMove => Targeting == TargetingMode.Move;
         public bool IsTargetingCaravan => Targeting == TargetingMode.Caravan;
         public bool IsSelectingGuildCapital => Targeting == TargetingMode.SelectGuildPostCapital;
+        public bool IsSelectingGuildRecovery =>
+            Targeting == TargetingMode.SelectGuildPostCapital
+            || Targeting == TargetingMode.SelectGuildTrader
+            || Targeting == TargetingMode.SelectGuildDescentCell
+            || Targeting == TargetingMode.SelectFreeChurch
+            || Targeting == TargetingMode.SelectFreeFort;
         public IReadOnlyList<int> CaravanPath => _caravanPath;
 
         public int MovableUnitCount =>
@@ -121,6 +134,7 @@ namespace Presentation.Hud
         public void ToggleShiftDialog()
         {
             IsShiftDialogOpen = !IsShiftDialogOpen;
+            if (IsShiftDialogOpen) IsDiplomacyDialogOpen = false;
             Changed?.Invoke();
         }
 
@@ -129,6 +143,37 @@ namespace Presentation.Hud
             if (!IsShiftDialogOpen) return;
 
             IsShiftDialogOpen = false;
+            Changed?.Invoke();
+        }
+
+        public void ToggleDiplomacyDialog()
+        {
+            IsDiplomacyDialogOpen = !IsDiplomacyDialogOpen;
+            if (IsDiplomacyDialogOpen) IsShiftDialogOpen = false;
+            SelectedDiplomacyTargetId = NoDiplomacyTarget;
+            Changed?.Invoke();
+        }
+
+        public void CloseDiplomacyDialog()
+        {
+            if (!IsDiplomacyDialogOpen) return;
+
+            IsDiplomacyDialogOpen = false;
+            SelectedDiplomacyTargetId = NoDiplomacyTarget;
+            Changed?.Invoke();
+        }
+
+        public void SelectDiplomacyTarget(int playerId)
+        {
+            SelectedDiplomacyTargetId = playerId;
+            Changed?.Invoke();
+        }
+
+        public void ClearDiplomacyTarget()
+        {
+            if (SelectedDiplomacyTargetId == NoDiplomacyTarget) return;
+
+            SelectedDiplomacyTargetId = NoDiplomacyTarget;
             Changed?.Invoke();
         }
 
@@ -159,9 +204,17 @@ namespace Presentation.Hud
                 return;
             }
 
-            if (Targeting == TargetingMode.SelectGuildPostCapital)
+            if (IsSelectingGuildRecovery)
             {
-                LastResult = _session.PlaceTransitionTradingPost(provinceId);
+                LastResult = Targeting switch
+                {
+                    TargetingMode.SelectGuildPostCapital => _session.PlaceTransitionTradingPost(provinceId),
+                    TargetingMode.SelectGuildTrader => _session.PlaceFreeTrader(provinceId),
+                    TargetingMode.SelectGuildDescentCell => _session.PlaceGuildDescentCell(provinceId),
+                    TargetingMode.SelectFreeChurch => _session.PlaceFreeChurch(provinceId),
+                    TargetingMode.SelectFreeFort => _session.PlaceFreeFort(provinceId),
+                    _ => ActionResult.Ok
+                };
                 if (LastResult == ActionResult.Ok)
                 {
                     Select(provinceId);
@@ -303,10 +356,39 @@ namespace Presentation.Hud
             Changed?.Invoke();
         }
 
-        public void DeclareEmbargo(int guildPlayerId)
+        public void DeclareEmbargo(int targetPlayerId)
         {
-            if (SelectedProvinceId == NoSelection) return;
-            LastResult = _session.DeclareEmbargo(guildPlayerId);
+            LastResult = _session.DeclareEmbargo(targetPlayerId);
+            Changed?.Invoke();
+        }
+
+        public void RepealEmbargo(int targetPlayerId)
+        {
+            LastResult = _session.RepealEmbargo(targetPlayerId);
+            Changed?.Invoke();
+        }
+
+        public void DeclareWar(int targetPlayerId)
+        {
+            LastResult = _session.DeclareWar(targetPlayerId);
+            Changed?.Invoke();
+        }
+
+        public void MakeTruce(int targetPlayerId)
+        {
+            LastResult = _session.MakeTruce(targetPlayerId);
+            Changed?.Invoke();
+        }
+
+        public void SignOpenBorders(int targetPlayerId)
+        {
+            LastResult = _session.SignOpenBorders(targetPlayerId);
+            Changed?.Invoke();
+        }
+
+        public void RepealOpenBorders(int targetPlayerId)
+        {
+            LastResult = _session.RepealOpenBorders(targetPlayerId);
             Changed?.Invoke();
         }
 
@@ -326,19 +408,21 @@ namespace Presentation.Hud
 
         public void ClickEmptySpace()
         {
-            if (Targeting == TargetingMode.SelectGuildPostCapital) return;
+            if (IsSelectingGuildRecovery) return;
 
             LastResult = ActionResult.Ok;
             Targeting = TargetingMode.None;
             _caravanPath.Clear();
             IsShiftDialogOpen = false;
+            IsDiplomacyDialogOpen = false;
+            SelectedDiplomacyTargetId = NoDiplomacyTarget;
             Select(NoSelection);
             Changed?.Invoke();
         }
 
         public void CancelTargeting()
         {
-            if (Targeting == TargetingMode.None || Targeting == TargetingMode.SelectGuildPostCapital) return;
+            if (Targeting == TargetingMode.None || IsSelectingGuildRecovery) return;
 
             Targeting = TargetingMode.None;
             _caravanPath.Clear();
@@ -507,6 +591,8 @@ namespace Presentation.Hud
             LastResult = _session.EndTurn();
             Targeting = TargetingMode.None;
             IsShiftDialogOpen = false;
+            IsDiplomacyDialogOpen = false;
+            SelectedDiplomacyTargetId = NoDiplomacyTarget;
             _caravanPath.Clear();
             Select(NoSelection);
             Changed?.Invoke();
@@ -528,8 +614,27 @@ namespace Presentation.Hud
 
             if (Targeting == TargetingMode.SelectGuildPostCapital)
             {
-                var p = _session.Provinces[provinceId];
-                return p.OwnerId != _session.CurrentPlayer.PlayerId && !p.HasTradingPost;
+                return _session.CanPlaceRecoveryTradingPost(provinceId);
+            }
+
+            if (Targeting == TargetingMode.SelectGuildTrader)
+            {
+                return _session.CanPlaceRecoveryTrader(provinceId);
+            }
+
+            if (Targeting == TargetingMode.SelectGuildDescentCell)
+            {
+                return _session.CanPlaceGuildDescentCell(provinceId);
+            }
+
+            if (Targeting == TargetingMode.SelectFreeChurch)
+            {
+                return _session.CanPlaceFreeChurch(provinceId);
+            }
+
+            if (Targeting == TargetingMode.SelectFreeFort)
+            {
+                return _session.CanPlaceFreeFort(provinceId);
             }
 
             return false;
@@ -582,13 +687,29 @@ namespace Presentation.Hud
 
         public void SyncPendingTargeting()
         {
-            if (_session.IsAwaitingGuildCapitalSelection)
+            switch (_session.PendingGuildRecoveryMode)
             {
-                Targeting = TargetingMode.SelectGuildPostCapital;
-            }
-            else if (Targeting == TargetingMode.SelectGuildPostCapital)
-            {
-                Targeting = TargetingMode.None;
+                case GuildRecoveryMode.PlaceTradingPost:
+                    Targeting = TargetingMode.SelectGuildPostCapital;
+                    break;
+                case GuildRecoveryMode.PlaceTrader:
+                    Targeting = TargetingMode.SelectGuildTrader;
+                    break;
+                case GuildRecoveryMode.DescendToGuerrillaCells:
+                    Targeting = TargetingMode.SelectGuildDescentCell;
+                    break;
+                case GuildRecoveryMode.PlaceFreeChurch:
+                    Targeting = TargetingMode.SelectFreeChurch;
+                    break;
+                case GuildRecoveryMode.PlaceFreeFort:
+                    Targeting = TargetingMode.SelectFreeFort;
+                    break;
+                default:
+                    if (IsSelectingGuildRecovery)
+                    {
+                        Targeting = TargetingMode.None;
+                    }
+                    break;
             }
         }
 

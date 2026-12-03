@@ -47,6 +47,7 @@ namespace Core.Actions
                     return true;
 
                 case SetupPhase.GuildTradingPost:
+                    if (province.OwnerId == ProvinceState.NeutralOwner) return false;
                     if (province.HasTradingPostOwnedBy(_state.CurrentPlayer.PlayerId)) return false;
                     if (ProvinceVisibility.HasAdjacentTradingPost(
                             _state.Provinces, provinceId, _state.CurrentPlayer.PlayerId))
