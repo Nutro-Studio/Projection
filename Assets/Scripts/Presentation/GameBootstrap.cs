@@ -90,6 +90,7 @@ namespace Presentation
             cameraFramer.Frame(_mapCamera, views);
 
             _mapInput.Initialize(interaction, _hud, _mapCamera, cameraFramer);
+            LoadingScreen.Hide();
         }
 
         private ProvinceView[] SpawnContinentalViews(GeneratedMap generatedMap)

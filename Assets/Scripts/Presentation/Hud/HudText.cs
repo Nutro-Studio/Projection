@@ -216,6 +216,17 @@ namespace Presentation.Hud
 
         public static string CapitulateButton() => "Capitulate -> Guerrillas";
 
+        public static string ShiftDescription(FactionType target) =>
+            $"Become {Faction(target)}. Costs 1 AP and 20% of your VP; you also lose part of your current faction's assets.";
+
+        public static string CapitulateDescription() =>
+            "Go underground as Guerrillas: treasury drops to 0 and you lose 20% of your VP. Your units become rebels.";
+
+        public static string AscendDescription(FactionType target) =>
+            $"Your rebellion becomes a {Faction(target)} state: +10% VP and your rebels turn into regular units.";
+
+        public static string NoActionPointsHint() => "No action points left. Press Space or End turn to finish.";
+
         public static string ProvinceTitle(ProvinceState province) =>
             string.IsNullOrWhiteSpace(province.Name) ? $"Province #{province.Id}" : province.Name;
 

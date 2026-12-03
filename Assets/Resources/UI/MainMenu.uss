@@ -231,3 +231,45 @@
 .action-button--primary:hover {
     -unity-background-image-tint-color: rgb(255, 214, 120);
 }
+
+/* Dark preset card: cream/gold text on brown so the beige buttons stand out. */
+
+.preset-card .card-title {
+    color: rgb(255, 214, 92);
+    -unity-text-align: middle-center;
+}
+
+.preset-card .section-label {
+    margin-top: 14px;
+    color: rgb(255, 214, 92);
+}
+
+.preset-card .caps-label {
+    color: rgb(215, 200, 170);
+}
+
+.preset-card .players-list {
+    padding: 8px;
+    background-color: rgba(0, 0, 0, 0.22);
+    border-radius: 8px;
+}
+
+.preset-card .player-name {
+    color: rgb(250, 240, 216);
+}
+
+.preset-card .player-dot {
+    border-width: 2px;
+    border-color: rgb(250, 240, 216);
+}
+
+.preset-card .seed-input .unity-base-field__input,
+.preset-card .seed-input .unity-text-field__input {
+    padding: 6px 10px;
+    border-width: 2px;
+    border-color: rgb(58, 38, 22);
+    border-radius: 6px;
+    background-color: rgb(250, 240, 216);
+    color: rgb(58, 38, 22);
+    font-size: 16px;
+}

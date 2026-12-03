@@ -12,7 +12,7 @@
         </ui:VisualElement>
 
         <ui:VisualElement name="preset-overlay" class="overlay">
-            <ui:VisualElement class="card card--light preset-card">
+            <ui:VisualElement class="card card--dark preset-card">
                 <ui:Label text="New Game Preset" class="card-title" />
 
                 <ui:Label text="Players &amp; Starting Factions (2-8)" class="section-label" />

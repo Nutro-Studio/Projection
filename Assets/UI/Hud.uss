@@ -271,14 +271,65 @@
 }
 
 .top-shift-button {
+    min-width: 128px;
     margin-top: 0;
     margin-right: 16px;
-    padding-left: 12px;
-    padding-right: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+    font-size: 15px;
+}
+
+.top-text--alert {
+    color: rgb(255, 92, 72);
+    text-shadow: 1px 1px 0 rgb(40, 0, 0);
 }
 
 .shift-card {
-    width: 360px;
+    width: 460px;
+    padding: 22px 26px;
+}
+
+.shift-card > .card-title {
+    -unity-text-align: middle-center;
+    color: rgb(255, 214, 92);
+    font-size: 26px;
+}
+
+.shift-card > .card-text {
+    -unity-text-align: middle-center;
+    margin-bottom: 10px;
+}
+
+.shift-option {
+    margin-bottom: 8px;
+    padding: 8px 10px 10px 10px;
+    border-radius: 8px;
+    background-color: rgba(0, 0, 0, 0.18);
+}
+
+.shift-option > .action-button {
+    margin-top: 0;
+}
+
+.shift-option__text {
+    margin-top: 6px;
+    padding: 0;
+    font-size: 13px;
+    white-space: normal;
+    color: rgb(225, 212, 186);
+}
+
+.action-button--danger {
+    -unity-background-image-tint-color: rgb(236, 140, 120);
+}
+
+.action-button--danger:hover {
+    -unity-background-image-tint-color: rgb(246, 162, 142);
+}
+
+.action-button--armed {
+    -unity-background-image-tint-color: rgb(255, 120, 90);
+    -unity-font-style: bold;
 }
 
 .action-button {

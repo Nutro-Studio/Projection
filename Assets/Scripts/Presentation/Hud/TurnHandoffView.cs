@@ -1,6 +1,7 @@
 using System;
 using Core.Crisis;
 using Presentation.Map;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Presentation.Hud
@@ -12,6 +13,7 @@ namespace Presentation.Hud
     public sealed class TurnHandoffView
     {
         private readonly VisualElement _layer;
+        private readonly VisualElement _card;
         private readonly VisualElement _stripe;
         private readonly Label _player;
         private readonly Label _subtitle;
@@ -23,6 +25,7 @@ namespace Presentation.Hud
         {
             _layer = ModalUi.Layer("handoff-layer");
             var card = ModalUi.Card("handoff-card");
+            _card = card;
             _layer.Add(card);
 
             _stripe = new VisualElement();
@@ -42,11 +45,15 @@ namespace Presentation.Hud
             _onStarted = onStarted;
             var color = PlayerPalette.ForPlayerId(player.PlayerId);
             _stripe.style.backgroundColor = color;
-            _player.style.color = color;
-            _player.text = HudText.Player(player);
+            _card.style.borderTopColor = color;
+            _card.style.borderBottomColor = color;
+            _card.style.borderLeftColor = color;
+            _card.style.borderRightColor = color;
+            _player.style.color = Color.Lerp(color, Color.white, 0.25f);
+            _player.text = $"Next: {HudText.Player(player)}";
             _subtitle.text = isSetup
-                ? $"Setup. Pass the device to Player {player.PlayerId}, then press Start."
-                : $"Turn {turnNumber}. Pass the device to Player {player.PlayerId}, then press Start.";
+                ? "Setup phase. Hand the device over, then press Start."
+                : $"Turn {turnNumber}. Hand the device over, then press Start.";
             _layer.BringToFront();
             ModalUi.Show(_layer, true);
         }

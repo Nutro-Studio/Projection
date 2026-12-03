@@ -293,7 +293,7 @@ namespace Presentation.Hud
                 _selectedSpeed,
                 seed);
 
-            SceneManager.LoadScene(GameSceneName);
+            LoadingScreen.LoadScene(GameSceneName, GetComponent<UIDocument>().panelSettings);
         }
 
         private static int ParseSeed(string raw, int fallback)

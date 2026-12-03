@@ -70,6 +70,7 @@ namespace Presentation.Hud
         private int _lastPlayerId = -1;
         private ActionResult _lastReportedResult = ActionResult.Ok;
         private float _endTurnArmedLeft;
+        private string _armedShiftKey;
 
         /// <summary>True while a menu, rules page or the turn hand-off screen covers the map.</summary>
         public bool IsInputBlocked =>
@@ -280,6 +281,8 @@ namespace Presentation.Hud
             _playerLabel.text = HudText.Player(player);
             _playerFlag.style.unityBackgroundImageTintColor = PlayerPalette.ForPlayerId(player.PlayerId);
             _apLabel.text = HudText.ActionPoints(player.ActionPoints, _session.Config.BaseActionPoints);
+            _apLabel.EnableInClassList("top-text--alert",
+                _session.IsSetupComplete && !_session.IsGameOver && player.ActionPoints <= 0);
             _goldLabel.text = HudText.Gold(player.Gold);
             _vpLabel.text = HudText.VictoryPoints(player.VictoryPoints, _session.Config);
             _turnLabel.text = HudText.Turn(_session.TurnNumber);
@@ -849,6 +852,7 @@ namespace Presentation.Hud
             if (!_session.IsSetupComplete || !_interaction.IsShiftDialogOpen)
             {
                 _shiftOverlay.style.display = DisplayStyle.None;
+                _armedShiftKey = null;
                 return;
             }
 
@@ -939,10 +943,12 @@ namespace Presentation.Hud
                 for (int i = 0; i < targets.Length; i++)
                 {
                     var target = targets[i];
-                    AddActionButton(
-                        _shiftActionsContainer,
+                    AddShiftOption(
+                        $"ascend-{target}",
                         HudText.ShiftButton(target, isAscension: true),
+                        HudText.AscendDescription(target),
                         hasAp,
+                        danger: false,
                         () => _interaction.Ascend(target));
                 }
 
@@ -954,22 +960,65 @@ namespace Presentation.Hud
                 var target = targets[i];
                 if (_session.CanVoluntaryShift(target))
                 {
-                    AddActionButton(
-                        _shiftActionsContainer,
+                    AddShiftOption(
+                        $"shift-{target}",
                         HudText.ShiftButton(target, isAscension: false),
+                        HudText.ShiftDescription(target),
                         hasAp,
+                        danger: false,
                         () => _interaction.VoluntaryShift(target));
                 }
             }
 
             if (_session.CanCapitulate())
             {
-                AddActionButton(
-                    _shiftActionsContainer,
+                AddShiftOption(
+                    "capitulate",
                     HudText.CapitulateButton(),
+                    HudText.CapitulateDescription(),
                     !_session.IsGameOver,
+                    danger: true,
                     _interaction.Capitulate);
             }
+        }
+
+        /// <summary>
+        /// A faction change can't be undone, so the first click only arms the option
+        /// and the second click within the open dialog executes it.
+        /// </summary>
+        private void AddShiftOption(string key, string label, string description, bool enabled, bool danger, Action execute)
+        {
+            bool armed = _armedShiftKey == key;
+            var option = new VisualElement();
+            option.AddToClassList("shift-option");
+
+            var button = new Button(() =>
+            {
+                if (_armedShiftKey == key)
+                {
+                    _armedShiftKey = null;
+                    execute();
+                    return;
+                }
+
+                _armedShiftKey = key;
+                Refresh();
+            })
+            {
+                text = armed ? $"Click again: {label}" : label,
+                focusable = false
+            };
+            button.AddToClassList("action-button");
+            button.AddToClassList("action-button--compact");
+            if (danger) button.AddToClassList("action-button--danger");
+            if (armed) button.AddToClassList("action-button--armed");
+            button.SetEnabled(enabled);
+            option.Add(button);
+
+            var text = new Label(description);
+            text.AddToClassList("shift-option__text");
+            option.Add(text);
+            _shiftActionsContainer.Add(option);
         }
 
         private static void AddActionButton(VisualElement container, string label, bool enabled, Action onClick)
@@ -1006,6 +1055,12 @@ namespace Presentation.Hud
             if (!_session.IsSetupComplete)
             {
                 _statusLabel.text = HudText.SetupHint(_session.SetupPhase, _session.CurrentPlayer);
+                return;
+            }
+
+            if (!_session.IsGameOver && _session.CurrentPlayer.ActionPoints <= 0)
+            {
+                _statusLabel.text = HudText.NoActionPointsHint();
                 return;
             }
 

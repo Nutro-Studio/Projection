@@ -67,7 +67,7 @@
 
 .htp-row {
     flex-direction: row;
-    align-items: flex-start;
+    align-items: center;
     padding: 7px 0;
     border-bottom-width: 1px;
     border-bottom-color: rgba(250, 240, 216, 0.14);
@@ -108,8 +108,7 @@
 
 .modal-scroll .unity-base-slider__tracker {
     border-width: 0;
-    border-radius: 4px;
-    background-color: rgba(0, 0, 0, 0.28);
+    background-color: rgba(0, 0, 0, 0);
 }
 
 .modal-scroll .unity-base-slider__dragger {
@@ -313,24 +312,27 @@
 }
 
 .handoff-card {
-    width: 520px;
+    width: 540px;
     align-items: center;
+    padding: 26px 30px 28px 30px;
+    background-image: none;
+    background-color: rgb(30, 24, 20);
+    border-width: 3px;
+    border-radius: 12px;
 }
 
 .handoff-stripe {
     width: 100%;
-    height: 8px;
-    margin-bottom: 14px;
-    border-radius: 4px;
+    height: 6px;
+    margin-bottom: 16px;
+    border-radius: 3px;
 }
 
 .handoff-player {
     padding: 4px 0;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
     font-size: 30px;
-    -unity-text-outline-width: 1.5px;
-    -unity-text-outline-color: rgb(0, 0, 0);
-    text-shadow: 2px 2px 0 rgb(0, 0, 0);
+    white-space: normal;
     -unity-font-definition: url("../Art/Kenney/Fonts/KenneyFuture.ttf");
     -unity-text-align: middle-center;
 }
