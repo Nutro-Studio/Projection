@@ -9,7 +9,9 @@ namespace Presentation.Hud
 {
     public static class HudText
     {
-        public static string ActionPoints(int current, int max) => $"AP: {current}/{max}";
+        /// <summary>An empty AP pool shows its 0 in red so it is noticed before clicking more actions.</summary>
+        public static string ActionPoints(int current, int max) =>
+            current <= 0 ? $"AP: <color=#FF5C48>0</color>/{max}" : $"AP: {current}/{max}";
 
         public static string Gold(int gold) => $"Gold: {gold}G";
 
@@ -224,6 +226,9 @@ namespace Presentation.Hud
 
         public static string AscendDescription(FactionType target) =>
             $"Your rebellion becomes a {Faction(target)} state: +10% VP and your rebels turn into regular units.";
+
+        public static string ShiftNeedsApNote() =>
+            "Changing faction costs 1 AP. You have none left this turn, so only capitulation is available.";
 
         public static string NoActionPointsHint() => "No action points left. Press Space or End turn to finish.";
 

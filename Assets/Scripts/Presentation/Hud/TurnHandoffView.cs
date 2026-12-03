@@ -16,6 +16,7 @@ namespace Presentation.Hud
         private readonly VisualElement _card;
         private readonly VisualElement _stripe;
         private readonly Label _player;
+        private readonly Label _faction;
         private readonly Label _subtitle;
         private Action _onStarted;
 
@@ -33,6 +34,8 @@ namespace Presentation.Hud
             card.Add(_stripe);
             _player = ModalUi.Text(string.Empty, "handoff-player");
             card.Add(_player);
+            _faction = ModalUi.Text(string.Empty, "handoff-faction");
+            card.Add(_faction);
             _subtitle = ModalUi.Text(string.Empty, "handoff-subtitle");
             card.Add(_subtitle);
             card.Add(ModalUi.Button("Start turn (Enter)", Start, primary: true));
@@ -50,7 +53,8 @@ namespace Presentation.Hud
             _card.style.borderLeftColor = color;
             _card.style.borderRightColor = color;
             _player.style.color = Color.Lerp(color, Color.white, 0.25f);
-            _player.text = $"Next: {HudText.Player(player)}";
+            _player.text = $"Next: Player {player.PlayerId}";
+            _faction.text = HudText.Faction(player.Faction);
             _subtitle.text = isSetup
                 ? "Setup phase. Hand the device over, then press Start."
                 : $"Turn {turnNumber}. Hand the device over, then press Start.";

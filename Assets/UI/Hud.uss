@@ -279,11 +279,6 @@
     font-size: 15px;
 }
 
-.top-text--alert {
-    color: rgb(255, 92, 72);
-    text-shadow: 1px 1px 0 rgb(40, 0, 0);
-}
-
 .shift-card {
     width: 460px;
     padding: 22px 26px;
@@ -319,16 +314,22 @@
     color: rgb(225, 212, 186);
 }
 
+.shift-note {
+    margin-top: 0;
+    margin-bottom: 8px;
+    -unity-text-align: middle-center;
+}
+
+/* Dangerous options look normal (with red text) and only turn red under the pointer. */
 .action-button--danger {
-    -unity-background-image-tint-color: rgb(236, 140, 120);
+    color: rgb(150, 40, 28);
+    -unity-font-style: bold;
 }
 
-.action-button--danger:hover {
-    -unity-background-image-tint-color: rgb(246, 162, 142);
-}
-
+.action-button--danger:hover,
 .action-button--armed {
-    -unity-background-image-tint-color: rgb(255, 120, 90);
+    -unity-background-image-tint-color: rgb(196, 72, 56);
+    color: rgb(255, 246, 230);
     -unity-font-style: bold;
 }
 

@@ -281,8 +281,6 @@ namespace Presentation.Hud
             _playerLabel.text = HudText.Player(player);
             _playerFlag.style.unityBackgroundImageTintColor = PlayerPalette.ForPlayerId(player.PlayerId);
             _apLabel.text = HudText.ActionPoints(player.ActionPoints, _session.Config.BaseActionPoints);
-            _apLabel.EnableInClassList("top-text--alert",
-                _session.IsSetupComplete && !_session.IsGameOver && player.ActionPoints <= 0);
             _goldLabel.text = HudText.Gold(player.Gold);
             _vpLabel.text = HudText.VictoryPoints(player.VictoryPoints, _session.Config);
             _turnLabel.text = HudText.Turn(_session.TurnNumber);
@@ -861,6 +859,14 @@ namespace Presentation.Hud
             _shiftActionsContainer.Clear();
 
             bool hasAp = !_session.IsGameOver && _session.CurrentPlayer.ActionPoints > 0;
+            if (!hasAp && !_session.IsGameOver && !_session.CanAscend())
+            {
+                var note = new Label(HudText.ShiftNeedsApNote());
+                note.AddToClassList("shift-option__text");
+                note.AddToClassList("shift-note");
+                _shiftActionsContainer.Add(note);
+            }
+
             AddShiftButtonsIfEligible(hasAp);
 
             if (_shiftActionsContainer.childCount == 0)

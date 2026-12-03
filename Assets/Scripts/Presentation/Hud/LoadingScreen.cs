@@ -6,20 +6,17 @@ using UnityEngine.UIElements;
 namespace Presentation.Hud
 {
     /// <summary>
-    /// Full-screen loading overlay that survives the scene change: a spinner and progress bar while
-    /// the game scene loads, kept up until <see cref="Hide"/> is called once the map is built.
+    /// Full-screen loading overlay that survives the scene change: a progress bar with the current
+    /// step while the game scene loads, kept up until <see cref="Hide"/> is called once the map is built.
     /// </summary>
     public sealed class LoadingScreen : MonoBehaviour
     {
         private const int SortingOrder = 1000;
-        private const float SpinDegreesPerSecond = 300f;
 
         private static LoadingScreen _instance;
 
-        private VisualElement _spinner;
         private VisualElement _barFill;
         private Label _status;
-        private float _angle;
 
         public static void LoadScene(string sceneName, PanelSettings panelSettings)
         {
@@ -33,6 +30,13 @@ namespace Presentation.Hud
             _instance = go.AddComponent<LoadingScreen>();
             _instance.Build(doc.rootVisualElement);
             _instance.StartCoroutine(_instance.Load(sceneName));
+        }
+
+        /// <summary>Reports a build step from the game scene; ignored when no loading screen is up.</summary>
+        public static void SetProgress(float value, string status)
+        {
+            if (_instance == null) return;
+            _instance.ShowProgress(value, status);
         }
 
         /// <summary>Called by the game scene when the board is ready.</summary>
@@ -51,21 +55,12 @@ namespace Presentation.Hud
             var operation = SceneManager.LoadSceneAsync(sceneName);
             while (!operation.isDone)
             {
-                SetProgress(Mathf.Clamp01(operation.progress / 0.9f) * 0.7f, "Loading the continent...");
+                ShowProgress(Mathf.Clamp01(operation.progress / 0.9f) * 0.7f, "Loading the game...");
                 yield return null;
             }
-
-            SetProgress(0.85f, "Building the map...");
         }
 
-        private void Update()
-        {
-            if (_spinner == null) return;
-            _angle = (_angle + SpinDegreesPerSecond * Time.unscaledDeltaTime) % 360f;
-            _spinner.style.rotate = new Rotate(_angle);
-        }
-
-        private void SetProgress(float value, string status)
+        private void ShowProgress(float value, string status)
         {
             _barFill.style.width = Length.Percent(value * 100f);
             _status.text = status;
@@ -87,14 +82,6 @@ namespace Presentation.Hud
             layer.style.backgroundColor = new Color(0.063f, 0.086f, 0.118f);
             root.Add(layer);
 
-            _spinner = new VisualElement();
-            _spinner.style.width = 56;
-            _spinner.style.height = 56;
-            _spinner.style.marginBottom = 22;
-            SetBorder(_spinner, 6, new Color(1f, 1f, 1f, 0.12f), 28);
-            _spinner.style.borderTopColor = gold;
-            layer.Add(_spinner);
-
             var title = new Label("PROJECTION");
             title.style.fontSize = 30;
             title.style.color = gold;
@@ -103,10 +90,10 @@ namespace Presentation.Hud
             layer.Add(title);
 
             var bar = new VisualElement();
-            bar.style.width = 320;
-            bar.style.height = 10;
+            bar.style.width = 360;
+            bar.style.height = 12;
             bar.style.backgroundColor = new Color(1f, 1f, 1f, 0.12f);
-            SetBorder(bar, 0, Color.clear, 5);
+            SetBorder(bar, 0, Color.clear, 6);
             bar.style.overflow = Overflow.Hidden;
             _barFill = new VisualElement();
             _barFill.style.height = Length.Percent(100);

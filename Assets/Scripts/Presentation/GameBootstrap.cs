@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System.Collections;
+using System.Collections.Generic;
 using Core.Combat;
 using Core.Crisis;
 using Core.Setup;
@@ -28,8 +29,15 @@ namespace Presentation
 
         private ProvinceMapPresenter _mapPresenter;
 
-        private void Start()
+        /// <summary>
+        /// Builds the board in steps, yielding a frame between the heavy ones so the
+        /// loading screen can show progress instead of freezing.
+        /// </summary>
+        private IEnumerator Start()
         {
+            LoadingScreen.SetProgress(0.75f, "Generating the continent...");
+            yield return null;
+
             var configAsset = Resources.Load<GameBalanceConfigAsset>("Config/GameBalanceConfig");
             var config = configAsset != null ? configAsset.ToCoreConfig() : GameBalanceConfig.Default;
 
@@ -57,6 +65,9 @@ namespace Presentation
                 : ContinentalMapBuilder.CreatePlayers(config);
             var mapRng = preset != null ? new System.Random(preset.MapSeed) : null;
             var generatedMap = ContinentalMapBuilder.GenerateRandomMap21(mapRng);
+
+            LoadingScreen.SetProgress(0.82f, "Placing provinces...");
+            yield return null;
             var views = SpawnContinentalViews(generatedMap);
 
             var session = new GameSession(
@@ -72,6 +83,9 @@ namespace Presentation
             var movementAnimator = edgeTarget.GetComponent<UnitMovementAnimator>()
                                    ?? edgeTarget.AddComponent<UnitMovementAnimator>();
             movementAnimator.Initialize(session, edgeRenderer);
+
+            LoadingScreen.SetProgress(0.9f, "Painting terrain...");
+            yield return null;
 
             var impassableRenderer = edgeTarget.GetComponent<MapImpassableRenderer>()
                                      ?? edgeTarget.AddComponent<MapImpassableRenderer>();

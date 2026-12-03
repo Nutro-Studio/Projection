@@ -337,6 +337,15 @@
     -unity-text-align: middle-center;
 }
 
+.handoff-faction {
+    padding: 0;
+    margin-bottom: 12px;
+    font-size: 20px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: rgb(250, 240, 216);
+}
+
 .handoff-subtitle {
     padding: 0;
     margin-bottom: 16px;
