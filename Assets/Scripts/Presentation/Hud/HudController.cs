@@ -291,7 +291,7 @@ namespace Presentation.Hud
             if (IsCurrentPlayerAi && !_session.IsGameOver)
             {
                 var p = _session.CurrentPlayer;
-                _statusLabel.text = $"AI Turn — P{p.PlayerId} ({HudText.Faction(p.Faction)})";
+                _statusLabel.text = $"AI Turn — {HudText.NationName(p)}";
                 return;
             }
 
@@ -408,7 +408,7 @@ namespace Presentation.Hud
                     countLabel.AddToClassList("unit-chip__count");
 
                     var owner = _session.GetPlayer(ownerId);
-                    string ownerName = owner != null ? $"P{owner.PlayerId} {HudText.Faction(owner.Faction)}" : $"P{ownerId}";
+                    string ownerName = owner != null ? HudText.NationName(owner) : $"P{ownerId}";
                     chip.tooltip = isOwn
                         ? $"{ownerName} {HudText.UnitTypeName(unitType)}: {total} ({movable} ready) — Click to command"
                         : $"{ownerName} {HudText.UnitTypeName(unitType)}: {total}";
@@ -870,7 +870,7 @@ namespace Presentation.Hud
 
             _diplomacyOverlay.style.display = DisplayStyle.Flex;
             var actor = _session.CurrentPlayer;
-            _diplomacySubtitle.text = $"Diplomacy — P{actor.PlayerId} ({HudText.Faction(actor.Faction)}) | Turn {_session.TurnNumber}";
+            _diplomacySubtitle.text = $"Diplomacy — {HudText.NationName(actor)} | Turn {_session.TurnNumber}";
             _diplomacyActionsContainer.Clear();
 
             if (actor.Faction == FactionType.Guerrillas)
@@ -919,7 +919,7 @@ namespace Presentation.Hud
                 dot.AddToClassList("diplomacy-player-dot");
                 dot.style.backgroundColor = PlayerPalette.ForPlayerId(targetId);
 
-                var nameLabel = new Label($"P{targetId} ({HudText.Faction(other.Faction)})");
+                var nameLabel = new Label(HudText.NationName(other));
                 nameLabel.AddToClassList("diplomacy-player-name");
 
                 var statusLabel = new Label(statusText);
@@ -944,7 +944,8 @@ namespace Presentation.Hud
         {
             int targetId = target.PlayerId;
             var (statusText, _) = GetDiplomaticStatusDisplay(actor.PlayerId, targetId);
-            _diplomacySubtitle.text = $"P{targetId} ({HudText.Faction(target.Faction)}) — {statusText} | Turn {_session.TurnNumber}";
+            string targetName = HudText.NationName(target);
+            _diplomacySubtitle.text = $"{targetName} — {statusText} | Turn {_session.TurnNumber}";
 
             bool hasAp = !_session.IsGameOver && actor.ActionPoints > 0;
             int minTurns = _session.Config.DiplomacyDurationTurns;
@@ -960,7 +961,7 @@ namespace Presentation.Hud
                 bool canTruce = hasAp && (_session.TurnNumber - war.StartedTurn >= minTurns);
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Make Truce with P{targetId}",
+                    $"Make Truce with {targetName}",
                     canTruce,
                     () => _interaction.MakeTruce(targetId));
 
@@ -968,7 +969,7 @@ namespace Presentation.Hud
                 {
                     AddActionButton(
                         _diplomacyActionsContainer,
-                        $"Capitulate to P{targetId}",
+                        $"Capitulate to {targetName}",
                         !_session.IsGameOver,
                         () => _interaction.Capitulate(targetId));
                 }
@@ -981,7 +982,7 @@ namespace Presentation.Hud
                               && (_session.TurnNumber - war.LastTruceTurn >= minTurns);
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Declare War on P{targetId}",
+                    $"Declare War on {targetName}",
                     canWar,
                     () => _interaction.DeclareWar(targetId));
             }
@@ -991,7 +992,7 @@ namespace Presentation.Hud
                 bool canRepealOb = hasAp && (_session.TurnNumber - ob.SignedTurn >= minTurns);
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Repeal Open Borders (P{targetId})",
+                    $"Repeal Open Borders ({targetName})",
                     canRepealOb,
                     () => _interaction.RepealOpenBorders(targetId));
             }
@@ -1003,12 +1004,12 @@ namespace Presentation.Hud
                                   && (_session.TurnNumber - ob.LastRepealedTurn >= minTurns);
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Accept Open Borders (P{targetId})",
+                    $"Accept Open Borders ({targetName})",
                     canRespond,
                     () => _interaction.AcceptOpenBorders(targetId));
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Reject Open Borders (P{targetId})",
+                    $"Reject Open Borders ({targetName})",
                     !_session.IsGameOver,
                     () => _interaction.RejectOpenBorders(targetId));
             }
@@ -1016,7 +1017,7 @@ namespace Presentation.Hud
             {
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Open Borders Offered (P{targetId})",
+                    $"Open Borders Offered ({targetName})",
                     false,
                     () => { });
             }
@@ -1029,7 +1030,7 @@ namespace Presentation.Hud
                                  && (_session.TurnNumber - ob.LastRepealedTurn >= minTurns);
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Offer Open Borders (P{targetId})",
+                    $"Offer Open Borders ({targetName})",
                     canSignOb,
                     () => _interaction.SignOpenBorders(targetId));
             }
@@ -1039,7 +1040,7 @@ namespace Presentation.Hud
                 bool canLiftEmbargo = hasAp && (_session.TurnNumber - emb.StartedTurn >= minTurns);
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Lift Embargo (P{targetId})",
+                    $"Lift Embargo ({targetName})",
                     canLiftEmbargo,
                     () => _interaction.RepealEmbargo(targetId));
             }
@@ -1051,7 +1052,7 @@ namespace Presentation.Hud
                                   && (_session.TurnNumber - emb.LastRepealedTurn >= minTurns);
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Embargo P{targetId}",
+                    $"Embargo {targetName}",
                     canEmbargo,
                     () => _interaction.DeclareEmbargo(targetId));
             }
@@ -1221,7 +1222,7 @@ namespace Presentation.Hud
             if (IsCurrentPlayerAi && !_session.IsGameOver)
             {
                 var p = _session.CurrentPlayer;
-                _statusLabel.text = $"AI Turn — P{p.PlayerId} ({HudText.Faction(p.Faction)})";
+                _statusLabel.text = $"AI Turn — {HudText.NationName(p)}";
                 return;
             }
 

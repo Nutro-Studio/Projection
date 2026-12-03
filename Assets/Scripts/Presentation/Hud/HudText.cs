@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Core.Board;
 using Core.Combat;
 using Core.Crisis;
-using Core.Board;
+using Core.Setup;
 using Core.Simulation;
 
 namespace Presentation.Hud
@@ -16,7 +17,11 @@ namespace Presentation.Hud
         public static string VictoryPoints(int victoryPoints, GameBalanceConfig config = null) =>
             $"VP: {victoryPoints}/{(config ?? GameBalanceConfig.Default).VictoryPointsThreshold}";
 
-        public static string Player(PlayerProfile player) => $"Player {player.PlayerId}: {Faction(player.Faction)}";
+        public static string NationName(PlayerProfile player) =>
+            player == null ? string.Empty : NationCatalog.Get(player.GetNationId()).DisplayName;
+
+        public static string Player(PlayerProfile player) =>
+            player == null ? "Neutral" : NationName(player);
 
         public static string Turn(int turnNumber) => $"Turn {turnNumber}";
 
@@ -43,7 +48,7 @@ namespace Presentation.Hud
             $"{total} stationed ({movable} ready to move)";
 
         public static string ShiftDialogSubtitle(PlayerProfile player) =>
-            $"Current faction: Player {player.PlayerId} ({Faction(player.Faction)})";
+            $"Current nation: {NationName(player)} ({Faction(player.Faction)})";
 
         public static string UnitFilter(UnitType? filter) =>
             filter.HasValue ? $"Type: {UnitTypeName(filter.Value)}" : "Type: All";
@@ -102,7 +107,7 @@ namespace Presentation.Hud
                 if (trader > 0) parts.Add($"{trader} Trader ({traderMovable} movable)");
 
                 var owner = getPlayer(ownerId);
-                string ownerLabel = owner != null ? $"P{owner.PlayerId} {Faction(owner.Faction)}" : $"P{ownerId}";
+                string ownerLabel = owner != null ? NationName(owner) : $"P{ownerId}";
                 lines.Add($"{ownerLabel}: {string.Join(", ", parts)}");
             }
 
@@ -116,21 +121,21 @@ namespace Presentation.Hud
             if (province.HasChurch)
             {
                 var owner = getPlayer(province.ChurchOwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{province.ChurchOwnerId}";
+                string who = owner != null ? NationName(owner) : $"P{province.ChurchOwnerId}";
                 markers.Add($"Church ({who})");
             }
 
             if (province.PresenceToken != null)
             {
                 var owner = getPlayer(province.PresenceToken.OwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{province.PresenceToken.OwnerId}";
+                string who = owner != null ? NationName(owner) : $"P{province.PresenceToken.OwnerId}";
                 markers.Add($"Religious Presence ({who})");
             }
 
             if (province.RebellionCell != null)
             {
                 var owner = getPlayer(province.RebellionCell.OwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{province.RebellionCell.OwnerId}";
+                string who = owner != null ? NationName(owner) : $"P{province.RebellionCell.OwnerId}";
                 string state = province.RebellionCell.IsOpenRebellion ? "OPEN REBELLION" : "Undercover Cell";
                 markers.Add($"{state} ({who})");
             }
@@ -138,7 +143,7 @@ namespace Presentation.Hud
             if (province.HasTradingPost)
             {
                 var owner = getPlayer(province.TradingPostOwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{province.TradingPostOwnerId}";
+                string who = owner != null ? NationName(owner) : $"P{province.TradingPostOwnerId}";
                 markers.Add($"Trading Post ({who})");
             }
 
@@ -182,7 +187,7 @@ namespace Presentation.Hud
         public static string LevyEscortButton(PlayerProfile source, GameBalanceConfig config = null)
         {
             var cfg = config ?? GameBalanceConfig.Default;
-            return $"Hire P{source.PlayerId} Unit ({cfg.DefaultLevyPrice}G, {cfg.LevyDurationTurns}t)";
+            return $"Hire {NationName(source)} Unit ({cfg.DefaultLevyPrice}G, {cfg.LevyDurationTurns}t)";
         }
 
         public static string ConsecrateButton() => "Place Presence";
@@ -196,20 +201,20 @@ namespace Presentation.Hud
         public static string MartialLawButton() => "Crush Rebellion";
 
         public static string InquisitionButton() => "Remove Church (+1 VP)";
-        public static string InquisitionTargetButton(PlayerProfile target) => $"Remove P{target.PlayerId} Church (+1 VP)";
+        public static string InquisitionTargetButton(PlayerProfile target) => $"Remove {NationName(target)} Church (+1 VP)";
 
         public static string CleanseButton() => "Remove Presence";
-        public static string CleanseTargetButton(PlayerProfile target) => $"Remove P{target.PlayerId} Presence";
+        public static string CleanseTargetButton(PlayerProfile target) => $"Remove {NationName(target)} Presence";
         public static string CaravanNetworkButton() => "Start Caravan";
         public static string HostileBuyoutButton(int cost) => $"Buy Province ({cost}G)";
-        public static string EmbargoButton(PlayerProfile guild) => $"Trade Ban P{guild.PlayerId}";
-        public static string RaidCaravanButton(PlayerProfile guild) => $"Raid P{guild.PlayerId} Trader";
+        public static string EmbargoButton(PlayerProfile guild) => $"Trade Ban {NationName(guild)}";
+        public static string RaidCaravanButton(PlayerProfile guild) => $"Raid {NationName(guild)} Trader";
 
         public static string AttackButton(PlayerProfile enemy) =>
-            $"Attack P{enemy.PlayerId} ({Faction(enemy.Faction)})";
+            $"Attack {NationName(enemy)}";
 
         public static string AttackMissionariesButton(PlayerProfile enemy) =>
-            $"Attack P{enemy.PlayerId} Missionaries";
+            $"Attack {NationName(enemy)} Missionaries";
 
         public static string ShiftButton(FactionType target, bool isAscension) =>
             isAscension ? $"Ascend -> {Faction(target)}" : $"Shift -> {Faction(target)}";
@@ -268,7 +273,7 @@ namespace Presentation.Hud
 
         public static string SetupHint(SetupPhase phase, PlayerProfile player = null)
         {
-            string who = player != null ? $"P{player.PlayerId} {Faction(player.Faction)}" : string.Empty;
+            string who = player != null ? NationName(player) : string.Empty;
             return phase switch
             {
                 SetupPhase.MilitantCapital =>
@@ -337,16 +342,17 @@ namespace Presentation.Hud
 
         public static string RulesetShift(CrisisShiftResult shift)
         {
+            string who = NationName(shift.UpdatedProfile);
             string from = Faction(shift.PreviousFaction);
             string to = Faction(shift.NewFaction);
-            if (shift.IsCrisis) return $"CRISIS! {from} collapse and become {to}. Treasury lost, -20% VP.";
-            if (shift.IsAscension) return $"ASCENSION! {from} rise as {to}. +10% VP.";
+            if (shift.IsCrisis) return $"CRISIS! {who} collapses ({from} -> {to}). Treasury lost, -20% VP.";
+            if (shift.IsAscension) return $"ASCENSION! {who} rises ({from} -> {to}). +10% VP.";
 
-            return $"Ruleset shift: {from} become {to}. -20% VP.";
+            return $"Ruleset shift: {who} shifts ({from} -> {to}). -20% VP.";
         }
 
         public static string Victory(PlayerProfile winner) =>
-            $"{Player(winner)} wins with {winner.VictoryPoints} VP!";
+            $"{NationName(winner)} wins with {winner.VictoryPoints} VP!";
 
         public static int VisibleUnitCount(ProvinceState province, int viewerPlayerId)
         {
@@ -427,7 +433,7 @@ namespace Presentation.Hud
                 if (trader > 0) parts.Add($"{trader} Trader ({traderMovable} movable)");
 
                 var owner = getPlayer(ownerId);
-                string ownerLabel = owner != null ? $"P{owner.PlayerId} {Faction(owner.Faction)}" : $"P{ownerId}";
+                string ownerLabel = owner != null ? NationName(owner) : $"P{ownerId}";
                 lines.Add($"{ownerLabel}: {string.Join(", ", parts)}");
             }
 
@@ -445,7 +451,7 @@ namespace Presentation.Hud
             {
                 int ownerId = province.ChurchOwnerIds[i];
                 var owner = getPlayer(ownerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{ownerId}";
+                string who = owner != null ? NationName(owner) : $"P{ownerId}";
                 markers.Add($"Church ({who})");
             }
 
@@ -453,7 +459,7 @@ namespace Presentation.Hud
             {
                 int ownerId = province.PresenceTokens[i].OwnerId;
                 var owner = getPlayer(ownerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{ownerId}";
+                string who = owner != null ? NationName(owner) : $"P{ownerId}";
                 markers.Add($"Religious Presence ({who})");
             }
 
@@ -467,7 +473,7 @@ namespace Presentation.Hud
                 }
 
                 var owner = getPlayer(cell.OwnerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{cell.OwnerId}";
+                string who = owner != null ? NationName(owner) : $"P{cell.OwnerId}";
                 string state = cell.IsOpenRebellion ? "OPEN REBELLION" : "Undercover Cell";
                 markers.Add($"{state} ({who})");
             }
@@ -476,7 +482,7 @@ namespace Presentation.Hud
             {
                 int ownerId = province.TradingPostOwnerIds[i];
                 var owner = getPlayer(ownerId);
-                string who = owner != null ? $"P{owner.PlayerId}" : $"P{ownerId}";
+                string who = owner != null ? NationName(owner) : $"P{ownerId}";
                 markers.Add($"Trading Post ({who})");
             }
 

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Core.Combat;
+using Core.Setup;
 
 namespace Presentation.Config
 {
@@ -12,27 +13,36 @@ namespace Presentation.Config
 
     public sealed class GamePreset
     {
+        public IReadOnlyList<NationId> PlayerNations { get; }
         public IReadOnlyList<FactionType> PlayerFactions { get; }
         public IReadOnlyList<bool> PlayerIsAi { get; }
         public GameSpeed Speed { get; }
         public int MapSeed { get; }
 
         public GamePreset(
-            IReadOnlyList<FactionType> playerFactions,
+            IReadOnlyList<NationId> playerNations,
             GameSpeed speed,
             int mapSeed,
             IReadOnlyList<bool> playerIsAi = null)
         {
-            PlayerFactions = playerFactions;
+            PlayerNations = playerNations;
+            var factions = new FactionType[playerNations.Count];
+            for (int i = 0; i < playerNations.Count; i++)
+            {
+                factions[i] = NationCatalog.Get(playerNations[i]).Faction;
+            }
+
+            PlayerFactions = factions;
             Speed = speed;
             MapSeed = mapSeed;
-            if (playerIsAi != null && playerIsAi.Count == playerFactions.Count)
+
+            if (playerIsAi != null && playerIsAi.Count == playerNations.Count)
             {
                 PlayerIsAi = playerIsAi;
             }
             else
             {
-                var defaults = new bool[playerFactions.Count];
+                var defaults = new bool[playerNations.Count];
                 for (int i = 1; i < defaults.Length; i++) defaults[i] = true;
                 PlayerIsAi = defaults;
             }
@@ -56,30 +66,31 @@ namespace Presentation.Config
             _ => (4, 140)
         };
 
-        public static int GetMaxCountForFaction(FactionType faction) => faction switch
+        public static bool CanAddNation(IReadOnlyList<NationId> nations, NationId candidate)
         {
-            FactionType.Militants => 2,
-            FactionType.Zealots => 2,
-            FactionType.Guilds => 2,
-            FactionType.Guerrillas => 3,
-            _ => 2
-        };
+            if (nations.Count >= MaxPlayers) return false;
+            return !ContainsNation(nations, candidate);
+        }
 
-        public static int CountFaction(IReadOnlyList<FactionType> factions, FactionType faction)
+        public static bool ContainsNation(IReadOnlyList<NationId> nations, NationId target)
+        {
+            for (int i = 0; i < nations.Count; i++)
+            {
+                if (nations[i] == target) return true;
+            }
+
+            return false;
+        }
+
+        public static int CountFaction(IReadOnlyList<NationId> nations, FactionType faction)
         {
             int count = 0;
-            for (int i = 0; i < factions.Count; i++)
+            for (int i = 0; i < nations.Count; i++)
             {
-                if (factions[i] == faction) count++;
+                if (NationCatalog.Get(nations[i]).Faction == faction) count++;
             }
 
             return count;
-        }
-
-        public static bool CanAddFaction(IReadOnlyList<FactionType> factions, FactionType faction)
-        {
-            if (factions.Count >= MaxPlayers) return false;
-            return CountFaction(factions, faction) < GetMaxCountForFaction(faction);
         }
     }
 }

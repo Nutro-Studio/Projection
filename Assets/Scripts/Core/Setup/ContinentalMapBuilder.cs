@@ -33,9 +33,29 @@ namespace Core.Setup
         {
             var cfg = config ?? GameBalanceConfig.Default;
             var players = new PlayerProfile[factions.Count];
+            var factionCounts = new Dictionary<FactionType, int>();
             for (int i = 0; i < factions.Count; i++)
             {
-                players[i] = CreatePlayer(i + 1, factions[i], cfg.StartingGold, cfg.BaseActionPoints);
+                var f = factions[i];
+                factionCounts.TryGetValue(f, out int count);
+                factionCounts[f] = count + 1;
+                var nation = NationCatalog.DefaultForFaction(f, count);
+                players[i] = CreatePlayer(i + 1, f, cfg.StartingGold, cfg.BaseActionPoints, nation);
+            }
+
+            return players;
+        }
+
+        public static PlayerProfile[] CreatePlayers(
+            IReadOnlyList<NationId> nations,
+            GameBalanceConfig config = null)
+        {
+            var cfg = config ?? GameBalanceConfig.Default;
+            var players = new PlayerProfile[nations.Count];
+            for (int i = 0; i < nations.Count; i++)
+            {
+                var def = NationCatalog.Get(nations[i]);
+                players[i] = CreatePlayer(i + 1, def.Faction, cfg.StartingGold, cfg.BaseActionPoints, def.Id);
             }
 
             return players;
@@ -105,8 +125,9 @@ namespace Core.Setup
             int playerId,
             FactionType faction,
             int startingGold,
-            int actionPoints = PlayerProfile.BaseActionPoints) =>
-            new(playerId, faction, startingGold, 0, new List<UnitInstance>(), actionPoints);
+            int actionPoints = PlayerProfile.BaseActionPoints,
+            NationId? nation = null) =>
+            new(playerId, faction, startingGold, 0, new List<UnitInstance>(), actionPoints, nation);
 
         private static FactionType FactionOf(IReadOnlyList<PlayerProfile> players, int playerId)
         {

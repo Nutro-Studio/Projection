@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Core.Board;
 using Core.Combat;
 using Core.Crisis;
+using Core.Setup;
 
 namespace Core.Simulation
 {
@@ -97,6 +98,7 @@ namespace Core.Simulation
         public void SetProvince(ProvinceState province)
         {
             var evaluated = BoardHegemonyEvaluator.Evaluate(province, Players, CanCaptureProvinceFrom, Provinces);
+            evaluated = EnsureSettlementName(evaluated);
             Provinces[evaluated.Id] = evaluated;
             if (IsNonGuerrilla(evaluated.OwnerId))
             {
@@ -108,6 +110,7 @@ namespace Core.Simulation
 
         public void SetProvinceDirect(ProvinceState province)
         {
+            province = EnsureSettlementName(province);
             Provinces[province.Id] = province;
             if (IsNonGuerrilla(province.OwnerId))
             {
@@ -115,6 +118,28 @@ namespace Core.Simulation
             }
             UpdateGuildProvinceThresholds();
             ProvinceStateChanged?.Invoke(province);
+        }
+
+        private readonly Random _settlementNameRng = new();
+
+        private ProvinceState EnsureSettlementName(ProvinceState province)
+        {
+            if (!string.IsNullOrEmpty(province.Name) || province.OwnerId == ProvinceState.NeutralOwner)
+            {
+                return province;
+            }
+
+            var owner = GetPlayer(province.OwnerId);
+            if (owner == null) return province;
+
+            var used = new HashSet<string>();
+            for (int i = 0; i < Provinces.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(Provinces[i].Name)) used.Add(Provinces[i].Name);
+            }
+
+            string picked = NationCatalog.PickRandomSettlementName(owner.GetNationId(), used, _settlementNameRng);
+            return province.WithName(picked);
         }
 
         public void UpdateGuildProvinceThresholds()

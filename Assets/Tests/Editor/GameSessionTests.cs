@@ -2005,5 +2005,92 @@ namespace Tests.Editor
             Assert.AreEqual(ActionResult.Ok, session.MartialLaw(1));
             Assert.AreEqual(0, session.Provinces[1].RebellionCells.Count);
         }
+
+        [Test]
+        public void NationCatalog_HasThreeNationsPerFaction_DistinctColors_And31Names()
+        {
+            Assert.AreEqual(12, Core.Setup.NationCatalog.All.Count);
+
+            foreach (FactionType faction in System.Enum.GetValues(typeof(FactionType)))
+            {
+                Assert.AreEqual(3, Core.Setup.NationCatalog.ForFaction(faction).Count,
+                    $"Expected 3 nations for {faction}");
+            }
+
+            var colorPairs = new HashSet<(float, float, float, float, float, float)>();
+            for (int i = 0; i < Core.Setup.NationCatalog.All.Count; i++)
+            {
+                var n = Core.Setup.NationCatalog.All[i];
+                Assert.AreEqual(31, n.SettlementNames.Count, $"Expected 31 names for {n.DisplayName}");
+                Assert.AreEqual(n.SettlementNames[0], n.CapitalName);
+
+                var uniqueNames = new HashSet<string>(n.SettlementNames);
+                Assert.AreEqual(31, uniqueNames.Count, $"Duplicate settlement names in {n.DisplayName}");
+
+                Assert.IsTrue(
+                    colorPairs.Add((n.PrimaryR, n.PrimaryG, n.PrimaryB, n.SecondaryR, n.SecondaryG, n.SecondaryB)),
+                    $"Duplicate color pair for {n.DisplayName}");
+            }
+        }
+
+        [Test]
+        public void NationSettlementNames_CapitalFixed_OthersFromList_AndRetainedOnOwnerChange()
+        {
+            var nations = new[] { Core.Setup.NationId.Prussia, Core.Setup.NationId.Byzantium };
+            var players = Core.Setup.ContinentalMapBuilder.CreatePlayers(nations);
+            var map = Core.Setup.ContinentalMapBuilder.GenerateRandomMap21(new System.Random(42));
+            var provinces = Core.Setup.ContinentalMapBuilder.BuildProvinces(map.Seeds, players);
+
+            var rulesets = TestSessionFactory.CreateRulesets();
+            var dice = new ScriptedDiceRoller { AttackerRoll = (1, 1, 1), DefenderRoll = (0, 0, 0) };
+            var combat = new RootCombatService(dice);
+            var director = new CrisisDirector(rulesets);
+            var session = new GameSession(
+                combat, director, rulesets, dice, players, provinces,
+                crisisEnabled: false,
+                edgeProvinceIds: map.EdgeProvinceIds,
+                initialSetupPhase: SetupPhase.MilitantCapital);
+
+            // Pick Prussia capital and Byzantium capital
+            int prussiaCap = map.EdgeProvinceIds[0];
+            Assert.AreEqual(ActionResult.Ok, session.SelectSetupProvince(prussiaCap));
+            int byzantiumCap = -1;
+            for (int i = 0; i < map.EdgeProvinceIds.Count; i++)
+            {
+                if (session.IsValidSetupTarget(map.EdgeProvinceIds[i]))
+                {
+                    byzantiumCap = map.EdgeProvinceIds[i];
+                    break;
+                }
+            }
+            Assert.GreaterOrEqual(byzantiumCap, 0);
+            Assert.AreEqual(ActionResult.Ok, session.SelectSetupProvince(byzantiumCap));
+            Assert.IsTrue(session.IsSetupComplete);
+
+            Assert.AreEqual("Berlin", session.Provinces[prussiaCap].Name);
+            Assert.AreEqual("Constantinople", session.Provinces[byzantiumCap].Name);
+
+            // Check another Prussia-owned province got a name from Prussia's list
+            var prussiaList = new HashSet<string>(Core.Setup.NationCatalog.Get(Core.Setup.NationId.Prussia).SettlementNames);
+            int capturedId = -1;
+            string originalName = null;
+            for (int i = 0; i < session.Provinces.Count; i++)
+            {
+                var p = session.Provinces[i];
+                if (p.OwnerId == 1 && i != prussiaCap)
+                {
+                    Assert.IsTrue(prussiaList.Contains(p.Name), $"Unexpected name {p.Name}");
+                    capturedId = i;
+                    originalName = p.Name;
+                    break;
+                }
+            }
+            Assert.GreaterOrEqual(capturedId, 0);
+
+            // Advance to Byzantium and verify name is retained on owner change
+            session.EndTurn();
+            var renamed = session.Provinces[capturedId].WithOccupation(2, session.Provinces[capturedId].Units);
+            Assert.AreEqual(originalName, renamed.Name);
+        }
     }
 }

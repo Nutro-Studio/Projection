@@ -30,6 +30,7 @@ namespace Presentation
 
         private void Start()
         {
+            NationCatalogLoader.EnsureLoaded();
             var configAsset = Resources.Load<GameBalanceConfigAsset>("Config/GameBalanceConfig");
             var config = configAsset != null ? configAsset.ToCoreConfig() : GameBalanceConfig.Default;
 
@@ -53,8 +54,9 @@ namespace Presentation
             var crisisDirector = new CrisisDirector(rulesets, config);
 
             var players = preset != null
-                ? ContinentalMapBuilder.CreatePlayers(preset.PlayerFactions, config)
+                ? ContinentalMapBuilder.CreatePlayers(preset.PlayerNations, config)
                 : ContinentalMapBuilder.CreatePlayers(config);
+            PlayerPalette.RegisterPlayerNations(players);
             var mapRng = preset != null ? new System.Random(preset.MapSeed) : null;
             var generatedMap = ContinentalMapBuilder.GenerateRandomMap21(mapRng);
             var views = SpawnContinentalViews(generatedMap);

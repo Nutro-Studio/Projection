@@ -123,6 +123,10 @@ namespace Core.Board
             return cell != null && cell.IsOpenRebellion;
         }
 
+        public ProvinceState WithName(string name) =>
+            new(Id, name, HasFort, Neighbours, OwnerId, Units, ChurchOwnerIds, PresenceTokens, RebellionCells,
+                TradingPostOwnerIds);
+
         public ProvinceState WithOccupation(int ownerId, IReadOnlyList<UnitInstance> units) =>
             new(Id, Name, HasFort, Neighbours, ownerId, units, ChurchOwnerIds, PresenceTokens, RebellionCells,
                 TradingPostOwnerIds);

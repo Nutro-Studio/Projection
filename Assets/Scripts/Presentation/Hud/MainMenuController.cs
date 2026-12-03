@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Core.Combat;
+using Core.Setup;
 using Presentation.Config;
 using Presentation.Map;
 using UnityEngine;
@@ -15,20 +16,12 @@ namespace Presentation.Hud
         private const string MainMenuSceneName = "MainMenu";
         private const string GameSceneName = "Prototype_CombatTest";
 
-        private static readonly FactionType[] AllFactions =
+        private readonly List<NationId> _playerNations = new()
         {
-            FactionType.Militants,
-            FactionType.Zealots,
-            FactionType.Guerrillas,
-            FactionType.Guilds
-        };
-
-        private readonly List<FactionType> _playerFactions = new()
-        {
-            FactionType.Militants,
-            FactionType.Zealots,
-            FactionType.Guerrillas,
-            FactionType.Guilds
+            NationId.Rome,
+            NationId.Spain,
+            NationId.Celts,
+            NationId.Venice
         };
 
         private readonly List<bool> _playerIsAi = new()
@@ -91,6 +84,7 @@ namespace Presentation.Hud
 
         private void OnEnable()
         {
+            NationCatalogLoader.EnsureLoaded();
             var doc = GetComponent<UIDocument>();
             if (doc.visualTreeAsset == null)
             {
@@ -160,14 +154,15 @@ namespace Presentation.Hud
 
         private void AddPlayer()
         {
-            if (_playerFactions.Count >= GameLaunchSettings.MaxPlayers) return;
+            if (_playerNations.Count >= GameLaunchSettings.MaxPlayers) return;
 
-            for (int i = 0; i < AllFactions.Length; i++)
+            var allNations = NationCatalog.All;
+            for (int i = 0; i < allNations.Count; i++)
             {
-                var candidate = AllFactions[i];
-                if (GameLaunchSettings.CanAddFaction(_playerFactions, candidate))
+                var candidate = allNations[i].Id;
+                if (GameLaunchSettings.CanAddNation(_playerNations, candidate))
                 {
-                    _playerFactions.Add(candidate);
+                    _playerNations.Add(candidate);
                     _playerIsAi.Add(true);
                     RefreshPresetUi();
                     return;
@@ -177,10 +172,10 @@ namespace Presentation.Hud
 
         private void RemovePlayer(int index)
         {
-            if (_playerFactions.Count <= GameLaunchSettings.MinPlayers) return;
-            if (index < 0 || index >= _playerFactions.Count) return;
+            if (_playerNations.Count <= GameLaunchSettings.MinPlayers) return;
+            if (index < 0 || index >= _playerNations.Count) return;
 
-            _playerFactions.RemoveAt(index);
+            _playerNations.RemoveAt(index);
             _playerIsAi.RemoveAt(index);
             RefreshPresetUi();
         }
@@ -193,22 +188,30 @@ namespace Presentation.Hud
             RefreshPresetUi();
         }
 
-        private void CyclePlayerFaction(int index)
+        private void CyclePlayerNation(int index)
         {
-            if (index < 0 || index >= _playerFactions.Count) return;
+            if (index < 0 || index >= _playerNations.Count) return;
 
-            var current = _playerFactions[index];
-            int startIdx = Array.IndexOf(AllFactions, current);
-
-            for (int offset = 1; offset <= AllFactions.Length; offset++)
+            var allNations = NationCatalog.All;
+            var current = _playerNations[index];
+            int startIdx = 0;
+            for (int i = 0; i < allNations.Count; i++)
             {
-                var candidate = AllFactions[(startIdx + offset) % AllFactions.Length];
+                if (allNations[i].Id == current)
+                {
+                    startIdx = i;
+                    break;
+                }
+            }
+
+            for (int offset = 1; offset <= allNations.Count; offset++)
+            {
+                var candidate = allNations[(startIdx + offset) % allNations.Count].Id;
                 if (candidate == current) continue;
 
-                int currentCount = GameLaunchSettings.CountFaction(_playerFactions, candidate);
-                if (currentCount < GameLaunchSettings.GetMaxCountForFaction(candidate))
+                if (!GameLaunchSettings.ContainsNation(_playerNations, candidate))
                 {
-                    _playerFactions[index] = candidate;
+                    _playerNations[index] = candidate;
                     RefreshPresetUi();
                     return;
                 }
@@ -235,17 +238,22 @@ namespace Presentation.Hud
             if (_playersList == null) return;
 
             _playersList.Clear();
-            for (int i = 0; i < _playerFactions.Count; i++)
+            for (int i = 0; i < _playerNations.Count; i++)
             {
                 int playerIndex = i;
-                var faction = _playerFactions[i];
+                var nationId = _playerNations[i];
+                var nation = NationCatalog.Get(nationId);
 
                 var row = new VisualElement();
                 row.AddToClassList("player-row");
 
                 var dot = new VisualElement();
                 dot.AddToClassList("player-dot");
-                dot.style.backgroundColor = PlayerPalette.ForPlayerId(i + 1);
+                dot.style.backgroundColor = PlayerPalette.ForNation(nationId);
+                dot.style.borderTopColor = PlayerPalette.ComplementaryForNation(nationId);
+                dot.style.borderBottomColor = PlayerPalette.ComplementaryForNation(nationId);
+                dot.style.borderLeftColor = PlayerPalette.ComplementaryForNation(nationId);
+                dot.style.borderRightColor = PlayerPalette.ComplementaryForNation(nationId);
 
                 var label = new Label($"Player {i + 1}");
                 label.AddToClassList("player-name");
@@ -261,14 +269,14 @@ namespace Presentation.Hud
                 controlBtn.AddToClassList("player-control-btn");
                 controlBtn.EnableInClassList("action-button--primary", !isAi);
 
-                var factionBtn = new Button(() => CyclePlayerFaction(playerIndex))
+                var nationBtn = new Button(() => CyclePlayerNation(playerIndex))
                 {
-                    text = HudText.Faction(faction),
+                    text = $"{nation.DisplayName} ({HudText.Faction(nation.Faction)})",
                     focusable = false
                 };
-                factionBtn.AddToClassList("action-button");
-                factionBtn.AddToClassList("action-button--compact");
-                factionBtn.AddToClassList("player-faction-btn");
+                nationBtn.AddToClassList("action-button");
+                nationBtn.AddToClassList("action-button--compact");
+                nationBtn.AddToClassList("player-faction-btn");
 
                 var removeBtn = new Button(() => RemovePlayer(playerIndex))
                 {
@@ -276,29 +284,29 @@ namespace Presentation.Hud
                     focusable = false
                 };
                 removeBtn.AddToClassList("player-remove-btn");
-                removeBtn.SetEnabled(_playerFactions.Count > GameLaunchSettings.MinPlayers);
+                removeBtn.SetEnabled(_playerNations.Count > GameLaunchSettings.MinPlayers);
 
                 row.Add(dot);
                 row.Add(label);
                 row.Add(controlBtn);
-                row.Add(factionBtn);
+                row.Add(nationBtn);
                 row.Add(removeBtn);
                 _playersList.Add(row);
             }
 
             if (_factionCapsLabel != null)
             {
-                int mil = GameLaunchSettings.CountFaction(_playerFactions, FactionType.Militants);
-                int zea = GameLaunchSettings.CountFaction(_playerFactions, FactionType.Zealots);
-                int gue = GameLaunchSettings.CountFaction(_playerFactions, FactionType.Guerrillas);
-                int gui = GameLaunchSettings.CountFaction(_playerFactions, FactionType.Guilds);
+                int mil = GameLaunchSettings.CountFaction(_playerNations, FactionType.Militants);
+                int zea = GameLaunchSettings.CountFaction(_playerNations, FactionType.Zealots);
+                int gue = GameLaunchSettings.CountFaction(_playerNations, FactionType.Guerrillas);
+                int gui = GameLaunchSettings.CountFaction(_playerNations, FactionType.Guilds);
                 _factionCapsLabel.text =
-                    $"Militants: {mil}/2  |  Zealots: {zea}/2  |  Guerrillas: {gue}/3  |  Guilds: {gui}/2";
+                    $"Militants: {mil}/3  |  Zealots: {zea}/3  |  Guerrillas: {gue}/3  |  Guilds: {gui}/3";
             }
 
             if (_addPlayerButton != null)
             {
-                _addPlayerButton.SetEnabled(_playerFactions.Count < GameLaunchSettings.MaxPlayers);
+                _addPlayerButton.SetEnabled(_playerNations.Count < GameLaunchSettings.MaxPlayers);
             }
 
             RefreshSpeedButtons();
@@ -315,7 +323,7 @@ namespace Presentation.Hud
         {
             int seed = ParseSeed(_seedInput?.value, _mapSeed);
             GameLaunchSettings.PendingPreset = new GamePreset(
-                new List<FactionType>(_playerFactions),
+                new List<NationId>(_playerNations),
                 _selectedSpeed,
                 seed,
                 new List<bool>(_playerIsAi));

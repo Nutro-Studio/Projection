@@ -25,6 +25,9 @@ namespace Presentation.Map
 
         private static Sprite _circleFillSprite;
         private static Sprite _circleRingSprite;
+        private static Sprite _pillFillSprite;
+        private static Sprite _pillBorderSprite;
+        private static Sprite _capitalStarSprite;
 
         private static readonly Color PresenceTint = new(0.55f, 0.88f, 1f, 1f);
         private static readonly Color OpenRebellionTint = new(1f, 0.45f, 0.2f, 1f);
@@ -86,6 +89,10 @@ namespace Presentation.Map
 
         private SpriteRenderer _renderer;
         private SpriteRenderer _settlementRenderer;
+        private Transform _nameplateRoot;
+        private SpriteRenderer _nameplateBg;
+        private SpriteRenderer _nameplateBorder;
+        private SpriteRenderer _nameplateCapitalStar;
         private Vector3 _baseScale;
         private Color _ownerColor;
         private bool _isMoveTarget;
@@ -98,7 +105,9 @@ namespace Presentation.Map
             _baseScale = transform.localScale;
 
             EnsureCircleSprites();
+            EnsureNameplateSprites();
             ApplyCircularShape();
+            EnsureNameplateHierarchy();
 
             int chips = _unitChips?.Length ?? 0;
             _groupOwners = new int[chips];
@@ -210,6 +219,127 @@ namespace Presentation.Map
             _circleRingSprite = Sprite.Create(ringTex, new Rect(0, 0, size, size), pivot, ppu);
         }
 
+        private static void EnsureNameplateSprites()
+        {
+            if (_pillFillSprite != null && _pillBorderSprite != null && _capitalStarSprite != null) return;
+
+            const int w = 128;
+            const int h = 32;
+            var pivot = new Vector2(0.5f, 0.5f);
+            float radius = h * 0.46f;
+            float borderThickness = 2.4f;
+
+            var fillTex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var borderTex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var fillPixels = new Color32[w * h];
+            var borderPixels = new Color32[w * h];
+            float halfW = w * 0.5f - radius;
+            float centerX = (w - 1) * 0.5f;
+            float centerY = (h - 1) * 0.5f;
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = Mathf.Max(0f, Mathf.Abs(x - centerX) - halfW);
+                    float dy = y - centerY;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    float outerAlpha = Mathf.Clamp01(radius - dist + 0.6f);
+                    float innerAlpha = Mathf.Clamp01(dist - (radius - borderThickness) + 0.6f);
+                    float borderAlpha = Mathf.Min(outerAlpha, innerAlpha);
+
+                    int idx = y * w + x;
+                    fillPixels[idx] = new Color32(255, 255, 255, (byte)(outerAlpha * 255f));
+                    borderPixels[idx] = new Color32(255, 255, 255, (byte)(borderAlpha * 255f));
+                }
+            }
+
+            fillTex.SetPixels32(fillPixels);
+            fillTex.Apply(false, true);
+            borderTex.SetPixels32(borderPixels);
+            borderTex.Apply(false, true);
+
+            _pillFillSprite = Sprite.Create(fillTex, new Rect(0, 0, w, h), pivot, w);
+            _pillBorderSprite = Sprite.Create(borderTex, new Rect(0, 0, w, h), pivot, w);
+
+            // 5-point star sprite for capitals
+            const int s = 32;
+            var starTex = new Texture2D(s, s, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var starPixels = new Color32[s * s];
+            float sc = (s - 1) * 0.5f;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float px = (x - sc) / (s * 0.45f);
+                    float py = (y - sc) / (s * 0.45f);
+                    float r = Mathf.Sqrt(px * px + py * py);
+                    float angle = Mathf.Atan2(py, px) - Mathf.PI * 0.5f;
+                    float sector = Mathf.Abs(Mathf.Repeat(angle + Mathf.PI / 5f, Mathf.PI * 2f / 5f) - Mathf.PI / 5f);
+                    float starR = Mathf.Lerp(0.95f, 0.40f, sector / (Mathf.PI / 5f));
+                    float alpha = Mathf.Clamp01((starR - r) * 8f + 0.5f);
+                    starPixels[y * s + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+                }
+            }
+
+            starTex.SetPixels32(starPixels);
+            starTex.Apply(false, true);
+            _capitalStarSprite = Sprite.Create(starTex, new Rect(0, 0, s, s), pivot, s);
+        }
+
+        private void EnsureNameplateHierarchy()
+        {
+            if (_ownerBanner != null) _ownerBanner.enabled = false;
+
+            if (_nameplateRoot != null) return;
+
+            var rootGo = new GameObject("CivNameplate");
+            rootGo.transform.SetParent(transform, false);
+            rootGo.transform.localPosition = _nameLabel != null
+                ? _nameLabel.transform.localPosition
+                : new Vector3(0f, -0.44f, 0f);
+            _nameplateRoot = rootGo.transform;
+
+            var bgGo = new GameObject("Background");
+            bgGo.transform.SetParent(_nameplateRoot, false);
+            _nameplateBg = bgGo.AddComponent<SpriteRenderer>();
+            _nameplateBg.sprite = _pillFillSprite;
+            _nameplateBg.sortingOrder = 8;
+
+            var borderGo = new GameObject("Border");
+            borderGo.transform.SetParent(_nameplateRoot, false);
+            _nameplateBorder = borderGo.AddComponent<SpriteRenderer>();
+            _nameplateBorder.sprite = _pillBorderSprite;
+            _nameplateBorder.sortingOrder = 9;
+
+            var starGo = new GameObject("CapitalStar");
+            starGo.transform.SetParent(_nameplateRoot, false);
+            _nameplateCapitalStar = starGo.AddComponent<SpriteRenderer>();
+            _nameplateCapitalStar.sprite = _capitalStarSprite;
+            _nameplateCapitalStar.sortingOrder = 10;
+            _nameplateCapitalStar.enabled = false;
+
+            if (_nameLabel != null)
+            {
+                _nameLabel.sortingOrder = 11;
+                _nameLabel.color = new Color(0.97f, 0.96f, 0.92f, 1f);
+            }
+        }
+
         public void ConfigureFromSeed(ProvinceSeed seed)
         {
             _provinceId = seed.Id;
@@ -253,9 +383,12 @@ namespace Presentation.Map
 
         public void ShowState(ProvinceState province, Color ownerColor, bool hasOwner,
             int viewerPlayerId = ProvinceState.NeutralOwner,
-            Func<int, FactionType> getOwnerFaction = null)
+            Func<int, FactionType> getOwnerFaction = null,
+            Color? secondaryColor = null,
+            bool isCapital = false)
         {
             _ownerColor = ownerColor;
+            Color accentColor = secondaryColor ?? (hasOwner ? Color.Lerp(ownerColor, Color.white, 0.55f) : PlayerPalette.NeutralSecondary);
             FactionType? viewerFaction = getOwnerFaction != null && viewerPlayerId != ProvinceState.NeutralOwner
                 ? getOwnerFaction(viewerPlayerId)
                 : null;
@@ -277,8 +410,7 @@ namespace Presentation.Map
             if (_unitCount != null) _unitCount.text = visibleUnits.ToString();
             ShowUnitChips(groups);
             _fortBadge.enabled = false;
-            _ownerBanner.enabled = hasOwner;
-            _ownerBanner.color = Color.Lerp(ownerColor, Color.black, BannerDarken);
+            if (_ownerBanner != null) _ownerBanner.enabled = false;
 
             if (_churchBadge != null) _churchBadge.enabled = false;
 
@@ -320,12 +452,62 @@ namespace Presentation.Map
 
             if (_tradingPostBadge != null) _tradingPostBadge.enabled = false;
 
+            string displayName = string.IsNullOrEmpty(province.Name) ? $"#{province.Id}" : province.Name;
             if (_nameLabel != null)
             {
-                _nameLabel.text = $"#{province.Id}";
+                _nameLabel.text = displayName;
             }
 
+            UpdateNameplateVisuals(displayName, ownerColor, accentColor, hasOwner, isCapital);
             ApplyColor();
+        }
+
+        private void UpdateNameplateVisuals(
+            string displayName,
+            Color ownerColor,
+            Color accentColor,
+            bool hasOwner,
+            bool isCapital)
+        {
+            EnsureNameplateHierarchy();
+
+            float pillWidth = Mathf.Clamp(0.68f + displayName.Length * 0.068f + (isCapital ? 0.16f : 0f), 0.84f, 1.92f);
+            const float pillHeight = 0.26f;
+
+            if (_nameplateBg != null)
+            {
+                _nameplateBg.transform.localScale = new Vector3(pillWidth, pillHeight * 4f, 1f);
+                Color bgColor = hasOwner
+                    ? Color.Lerp(ownerColor, new Color(0.08f, 0.09f, 0.12f), 0.52f)
+                    : new Color(0.16f, 0.18f, 0.21f);
+                bgColor.a = hasOwner ? 0.94f : 0.82f;
+                _nameplateBg.color = bgColor;
+            }
+
+            if (_nameplateBorder != null)
+            {
+                _nameplateBorder.transform.localScale = new Vector3(pillWidth, pillHeight * 4f, 1f);
+                Color borderColor = hasOwner ? accentColor : new Color(0.58f, 0.62f, 0.68f);
+                borderColor.a = hasOwner ? 0.96f : 0.72f;
+                _nameplateBorder.color = borderColor;
+            }
+
+            if (_nameplateCapitalStar != null)
+            {
+                _nameplateCapitalStar.enabled = hasOwner && isCapital;
+                _nameplateCapitalStar.color = accentColor;
+                _nameplateCapitalStar.transform.localPosition = new Vector3(-(pillWidth * 0.5f) + 0.12f, 0f, 0f);
+                _nameplateCapitalStar.transform.localScale = Vector3.one * 0.14f;
+            }
+
+            if (_nameLabel != null && _nameplateRoot != null)
+            {
+                var pos = _nameplateRoot.localPosition;
+                _nameLabel.transform.localPosition = new Vector3(
+                    pos.x + (hasOwner && isCapital ? 0.07f : 0f),
+                    pos.y,
+                    pos.z);
+            }
         }
 
         public void ShowHighlight(bool isSelected, bool isMoveTarget)

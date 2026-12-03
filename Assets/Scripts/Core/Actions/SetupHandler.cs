@@ -11,11 +11,18 @@ namespace Core.Actions
     internal sealed class SetupHandler
     {
         private readonly GameSessionState _state;
+        private readonly Random _nameRng = new();
+        private readonly HashSet<string> _usedSettlementNames = new();
         private bool _guildAutoPostsPrepared;
 
         public SetupHandler(GameSessionState state)
         {
             _state = state;
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                string name = _state.Provinces[i].Name;
+                if (!string.IsNullOrEmpty(name)) _usedSettlementNames.Add(name);
+            }
             if (!IsSetupComplete)
             {
                 SyncInitialSetupState();
@@ -196,7 +203,9 @@ namespace Core.Actions
                 new(_state.NextUnitId++, militantId, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
             };
 
-            _state.SetProvince(capital.WithFort(true).WithOccupation(militantId, units));
+            string capitalName = GetFixedCapitalName(_state.CurrentPlayer);
+            _usedSettlementNames.Add(capitalName);
+            _state.SetProvince(capital.WithName(capitalName).WithFort(true).WithOccupation(militantId, units));
             ClaimStartingProvinces(capitalId, militantId);
         }
 
@@ -213,7 +222,10 @@ namespace Core.Actions
                 new(_state.NextUnitId++, zealotId, FactionType.Zealots, UnitType.Missionary, 1, 1)
             };
 
+            string capitalName = GetFixedCapitalName(_state.CurrentPlayer);
+            _usedSettlementNames.Add(capitalName);
             _state.SetProvince(capital
+                .WithName(capitalName)
                 .WithChurch(zealotId)
                 .WithPresence(new ReligiousPresenceToken(zealotId))
                 .WithOccupation(zealotId, units));
@@ -494,7 +506,9 @@ namespace Core.Actions
                         neutralEdgeRemaining--;
                     }
 
-                    _state.SetProvinceDirect(candidate.WithOccupation(ownerId, candidate.Units));
+                    _state.SetProvinceDirect(candidate
+                        .WithName(PickNextSettlementName(ownerId))
+                        .WithOccupation(ownerId, candidate.Units));
                     claimed++;
                 }
             }
@@ -503,9 +517,21 @@ namespace Core.Actions
             {
                 var candidate = _state.Provinces[deferredEdges[i]];
                 if (candidate.OwnerId != ProvinceState.NeutralOwner) continue;
-                _state.SetProvinceDirect(candidate.WithOccupation(ownerId, candidate.Units));
+                _state.SetProvinceDirect(candidate
+                    .WithName(PickNextSettlementName(ownerId))
+                    .WithOccupation(ownerId, candidate.Units));
                 claimed++;
             }
+        }
+
+        private static string GetFixedCapitalName(PlayerProfile player) =>
+            NationCatalog.Get(player.GetNationId()).CapitalName;
+
+        private string PickNextSettlementName(int ownerId)
+        {
+            var player = _state.GetPlayer(ownerId);
+            if (player == null) return string.Empty;
+            return NationCatalog.PickRandomSettlementName(player.GetNationId(), _usedSettlementNames, _nameRng);
         }
     }
 }
