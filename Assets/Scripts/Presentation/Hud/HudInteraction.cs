@@ -15,7 +15,9 @@ namespace Presentation.Hud
         SelectGuildTrader,
         SelectGuildDescentCell,
         SelectFreeChurch,
-        SelectFreeFort
+        SelectFreeFort,
+        SelectFreeRebellionCell,
+        SelectFreeGuerrillaUnit
     }
 
     /// <summary>
@@ -50,7 +52,9 @@ namespace Presentation.Hud
             || Targeting == TargetingMode.SelectGuildTrader
             || Targeting == TargetingMode.SelectGuildDescentCell
             || Targeting == TargetingMode.SelectFreeChurch
-            || Targeting == TargetingMode.SelectFreeFort;
+            || Targeting == TargetingMode.SelectFreeFort
+            || Targeting == TargetingMode.SelectFreeRebellionCell
+            || Targeting == TargetingMode.SelectFreeGuerrillaUnit;
         public IReadOnlyList<int> CaravanPath => _caravanPath;
 
         public int MovableUnitCount =>
@@ -213,6 +217,8 @@ namespace Presentation.Hud
                     TargetingMode.SelectGuildDescentCell => _session.PlaceGuildDescentCell(provinceId),
                     TargetingMode.SelectFreeChurch => _session.PlaceFreeChurch(provinceId),
                     TargetingMode.SelectFreeFort => _session.PlaceFreeFort(provinceId),
+                    TargetingMode.SelectFreeRebellionCell => _session.PlaceFreeRebellionCell(provinceId),
+                    TargetingMode.SelectFreeGuerrillaUnit => _session.PlaceFreeGuerrillaUnit(provinceId),
                     _ => ActionResult.Ok
                 };
                 if (LastResult == ActionResult.Ok)
@@ -383,6 +389,18 @@ namespace Presentation.Hud
         public void SignOpenBorders(int targetPlayerId)
         {
             LastResult = _session.SignOpenBorders(targetPlayerId);
+            Changed?.Invoke();
+        }
+
+        public void AcceptOpenBorders(int proposerPlayerId)
+        {
+            LastResult = _session.AcceptOpenBorders(proposerPlayerId);
+            Changed?.Invoke();
+        }
+
+        public void RejectOpenBorders(int proposerPlayerId)
+        {
+            LastResult = _session.RejectOpenBorders(proposerPlayerId);
             Changed?.Invoke();
         }
 
@@ -637,6 +655,16 @@ namespace Presentation.Hud
                 return _session.CanPlaceFreeFort(provinceId);
             }
 
+            if (Targeting == TargetingMode.SelectFreeRebellionCell)
+            {
+                return _session.CanPlaceFreeRebellionCell(provinceId);
+            }
+
+            if (Targeting == TargetingMode.SelectFreeGuerrillaUnit)
+            {
+                return _session.CanPlaceFreeGuerrillaUnit(provinceId);
+            }
+
             return false;
         }
 
@@ -677,11 +705,16 @@ namespace Presentation.Hud
             return movable;
         }
 
-        public void Capitulate()
+        public void Capitulate(int? targetPlayerId = null)
         {
             Targeting = TargetingMode.None;
             _caravanPath.Clear();
-            LastResult = _session.Capitulate();
+            LastResult = _session.Capitulate(targetPlayerId);
+            if (LastResult == ActionResult.Ok)
+            {
+                IsDiplomacyDialogOpen = false;
+                SelectedDiplomacyTargetId = NoDiplomacyTarget;
+            }
             Changed?.Invoke();
         }
 
@@ -703,6 +736,12 @@ namespace Presentation.Hud
                     break;
                 case GuildRecoveryMode.PlaceFreeFort:
                     Targeting = TargetingMode.SelectFreeFort;
+                    break;
+                case GuildRecoveryMode.PlaceFreeRebellionCell:
+                    Targeting = TargetingMode.SelectFreeRebellionCell;
+                    break;
+                case GuildRecoveryMode.PlaceFreeGuerrillaUnit:
+                    Targeting = TargetingMode.SelectFreeGuerrillaUnit;
                     break;
                 default:
                     if (IsSelectingGuildRecovery)

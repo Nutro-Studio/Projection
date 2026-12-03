@@ -22,7 +22,9 @@ namespace Core.Simulation
         PlaceTrader,
         DescendToGuerrillaCells,
         PlaceFreeChurch,
-        PlaceFreeFort
+        PlaceFreeFort,
+        PlaceFreeRebellionCell,
+        PlaceFreeGuerrillaUnit
     }
 
     public enum ActionResult

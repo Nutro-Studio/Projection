@@ -212,6 +212,9 @@ namespace Presentation.Hud
             if (!visible) return;
 
             bool isGuerrilla = _session.CurrentPlayer.Faction == FactionType.Guerrillas;
+            int incomingOffers = _session.GetIncomingOpenBordersOfferProposerIds(_session.CurrentPlayer.PlayerId).Count;
+            _diplomacyButton.text = incomingOffers > 0 ? $"Diplomacy ({incomingOffers})" : "Diplomacy";
+            _diplomacyButton.EnableInClassList("action-button--primary", !_session.IsGameOver && !isGuerrilla && incomingOffers > 0);
             _diplomacyButton.SetEnabled(!_session.IsGameOver && !isGuerrilla);
         }
 
@@ -228,7 +231,7 @@ namespace Presentation.Hud
 
         private bool HasAnyShiftOption()
         {
-            if (_session.CanAscend() || _session.CanCapitulate()) return true;
+            if (_session.CanAscend()) return true;
 
             FactionType[] targets = { FactionType.Militants, FactionType.Zealots, FactionType.Guilds };
             for (int i = 0; i < targets.Length; i++)
@@ -910,6 +913,15 @@ namespace Presentation.Hud
                     $"Make Truce with P{targetId}",
                     canTruce,
                     () => _interaction.MakeTruce(targetId));
+
+                if (_session.CanCapitulateTo(targetId))
+                {
+                    AddActionButton(
+                        _diplomacyActionsContainer,
+                        $"Capitulate to P{targetId}",
+                        !_session.IsGameOver,
+                        () => _interaction.Capitulate(targetId));
+                }
             }
             else
             {
@@ -933,16 +945,41 @@ namespace Presentation.Hud
                     canRepealOb,
                     () => _interaction.RepealOpenBorders(targetId));
             }
+            else if (_session.HasPendingOpenBordersOffer(targetId, actor.PlayerId))
+            {
+                bool canRespond = !_session.IsGameOver
+                                  && !war.IsAtWar
+                                  && !hasEmbargoBetween
+                                  && (_session.TurnNumber - ob.LastRepealedTurn >= minTurns);
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Accept Open Borders (P{targetId})",
+                    canRespond,
+                    () => _interaction.AcceptOpenBorders(targetId));
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Reject Open Borders (P{targetId})",
+                    !_session.IsGameOver,
+                    () => _interaction.RejectOpenBorders(targetId));
+            }
+            else if (_session.HasPendingOpenBordersOffer(actor.PlayerId, targetId))
+            {
+                AddActionButton(
+                    _diplomacyActionsContainer,
+                    $"Open Borders Offered (P{targetId})",
+                    false,
+                    () => { });
+            }
             else
             {
                 bool canSignOb = hasAp
-                                 && pastInitialCooldown
+                                 && _session.TurnNumber >= System.Math.Min(3, minTurns)
                                  && !war.IsAtWar
                                  && !hasEmbargoBetween
                                  && (_session.TurnNumber - ob.LastRepealedTurn >= minTurns);
                 AddActionButton(
                     _diplomacyActionsContainer,
-                    $"Open Borders with P{targetId}",
+                    $"Offer Open Borders (P{targetId})",
                     canSignOb,
                     () => _interaction.SignOpenBorders(targetId));
             }
@@ -990,6 +1027,16 @@ namespace Presentation.Hud
             if (ob.IsActive)
             {
                 return ("Open Borders", "diplomacy-status--open-borders");
+            }
+
+            if (_session.HasPendingOpenBordersOffer(targetId, actorId))
+            {
+                return ("Offer Received", "diplomacy-status--open-borders");
+            }
+
+            if (_session.HasPendingOpenBordersOffer(actorId, targetId))
+            {
+                return ("Offer Sent", "diplomacy-status--neutral");
             }
 
             if (hasEmbargoBetween)
@@ -1093,15 +1140,6 @@ namespace Presentation.Hud
                         hasAp,
                         () => _interaction.VoluntaryShift(target));
                 }
-            }
-
-            if (_session.CanCapitulate())
-            {
-                AddActionButton(
-                    _shiftActionsContainer,
-                    HudText.CapitulateButton(),
-                    !_session.IsGameOver,
-                    _interaction.Capitulate);
             }
         }
 

@@ -21,21 +21,21 @@ namespace Core.Actions
             if (check != ActionResult.Ok) return check;
 
             int actorId = _state.CurrentPlayer.PlayerId;
-            if (_state.TurnNumber <= _state.Config.DiplomacyDurationTurns)
-            {
-                return ActionResult.DiplomacyCooldownActive;
-            }
-
             var key = GameSessionState.PairKey(actorId, targetPlayerId);
             var war = _state.GetWarRelation(actorId, targetPlayerId);
             if (war.IsAtWar) return ActionResult.AlreadyAtWar;
             if (_state.HasOpenBorders(actorId, targetPlayerId)) return ActionResult.OpenBordersActive;
+            if (_state.TurnNumber <= _state.Config.DiplomacyDurationTurns)
+            {
+                return ActionResult.DiplomacyCooldownActive;
+            }
             if (_state.TurnNumber - war.LastTruceTurn < _state.Config.DiplomacyDurationTurns)
             {
                 return ActionResult.DiplomacyCooldownActive;
             }
 
             _state.WarRelations[key] = new WarRelation(true, _state.TurnNumber, war.LastTruceTurn);
+            ClearPendingOpenBordersOffers(actorId, targetPlayerId);
             if (target.Faction == FactionType.Guilds)
             {
                 ConfiscateGuildAssetsInRealm(actorId, targetPlayerId);
@@ -78,7 +78,8 @@ namespace Core.Actions
             if (check != ActionResult.Ok) return check;
 
             int actorId = _state.CurrentPlayer.PlayerId;
-            if (_state.TurnNumber <= _state.Config.DiplomacyDurationTurns)
+            int minInitialTurn = System.Math.Min(3, _state.Config.DiplomacyDurationTurns);
+            if (_state.TurnNumber < minInitialTurn)
             {
                 return ActionResult.DiplomacyCooldownActive;
             }
@@ -93,8 +94,63 @@ namespace Core.Actions
                 return ActionResult.DiplomacyCooldownActive;
             }
 
-            _state.OpenBorders[key] = new OpenBordersAgreement(true, _state.TurnNumber, ob.LastRepealedTurn);
+            if (_state.PendingOpenBordersOffers.Contains((actorId, targetPlayerId)))
+            {
+                return ActionResult.AlreadyOpenBorders;
+            }
+
+            if (_state.PendingOpenBordersOffers.Remove((targetPlayerId, actorId)))
+            {
+                _state.OpenBorders[key] = new OpenBordersAgreement(true, _state.TurnNumber, ob.LastRepealedTurn);
+            }
+            else
+            {
+                _state.PendingOpenBordersOffers.Add((actorId, targetPlayerId));
+            }
+
             _state.SpendActionPoint();
+            _state.NotifyStateChanged();
+            return ActionResult.Ok;
+        }
+
+        public ActionResult AcceptOpenBorders(int proposerPlayerId)
+        {
+            var check = ValidateTargetWithoutAp(proposerPlayerId, out _);
+            if (check != ActionResult.Ok) return check;
+
+            int actorId = _state.CurrentPlayer.PlayerId;
+            if (!_state.PendingOpenBordersOffers.Contains((proposerPlayerId, actorId)))
+            {
+                return ActionResult.NoOpenBorders;
+            }
+
+            var key = GameSessionState.PairKey(actorId, proposerPlayerId);
+            var ob = _state.GetOpenBordersAgreement(actorId, proposerPlayerId);
+            if (ob.IsActive) return ActionResult.AlreadyOpenBorders;
+            if (_state.AreAtWar(actorId, proposerPlayerId)) return ActionResult.AlreadyAtWar;
+            if (_state.HasEmbargoBetween(actorId, proposerPlayerId)) return ActionResult.TargetEmbargoed;
+            if (_state.TurnNumber - ob.LastRepealedTurn < _state.Config.DiplomacyDurationTurns)
+            {
+                return ActionResult.DiplomacyCooldownActive;
+            }
+
+            _state.PendingOpenBordersOffers.Remove((proposerPlayerId, actorId));
+            _state.OpenBorders[key] = new OpenBordersAgreement(true, _state.TurnNumber, ob.LastRepealedTurn);
+            _state.NotifyStateChanged();
+            return ActionResult.Ok;
+        }
+
+        public ActionResult RejectOpenBorders(int proposerPlayerId)
+        {
+            var check = ValidateTargetWithoutAp(proposerPlayerId, out _);
+            if (check != ActionResult.Ok) return check;
+
+            int actorId = _state.CurrentPlayer.PlayerId;
+            if (!_state.PendingOpenBordersOffers.Remove((proposerPlayerId, actorId)))
+            {
+                return ActionResult.NoOpenBorders;
+            }
+
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }
@@ -145,6 +201,7 @@ namespace Core.Actions
             }
 
             _state.Embargoes[key] = new EmbargoAgreement(true, _state.TurnNumber, emb.LastRepealedTurn);
+            ClearPendingOpenBordersOffers(actorId, targetPlayerId);
 
             if (target.Faction == FactionType.Guilds)
             {
@@ -181,6 +238,13 @@ namespace Core.Actions
             target = null;
             if (_state.IsGameOver) return ActionResult.GameOver;
             if (_state.CurrentPlayer.ActionPoints <= 0) return ActionResult.NoActionPoints;
+            return ValidateTargetWithoutAp(targetPlayerId, out target);
+        }
+
+        private ActionResult ValidateTargetWithoutAp(int targetPlayerId, out PlayerProfile target)
+        {
+            target = null;
+            if (_state.IsGameOver) return ActionResult.GameOver;
             if (_state.CurrentPlayer.Faction == FactionType.Guerrillas) return ActionResult.InvalidDiplomacyTarget;
             if (targetPlayerId == _state.CurrentPlayer.PlayerId) return ActionResult.InvalidDiplomacyTarget;
 
@@ -191,6 +255,12 @@ namespace Core.Actions
             }
 
             return ActionResult.Ok;
+        }
+
+        private void ClearPendingOpenBordersOffers(int playerA, int playerB)
+        {
+            _state.PendingOpenBordersOffers.Remove((playerA, playerB));
+            _state.PendingOpenBordersOffers.Remove((playerB, playerA));
         }
 
         private void ConfiscateGuildAssetsInRealm(int embargoerId, int guildPlayerId)
@@ -288,15 +358,25 @@ namespace Core.Actions
 
         private ProvinceState FindRetreatProvince(ProvinceState origin, int playerId)
         {
-            for (int i = 0; i < origin.Neighbours.Count; i++)
-            {
-                var neighbour = _state.Provinces[origin.Neighbours[i]];
-                if (neighbour.OwnerId == playerId) return neighbour;
-            }
+            var visited = new bool[_state.Provinces.Length];
+            var queue = new Queue<int>();
+            visited[origin.Id] = true;
+            queue.Enqueue(origin.Id);
 
-            for (int i = 0; i < _state.Provinces.Length; i++)
+            while (queue.Count > 0)
             {
-                if (_state.Provinces[i].OwnerId == playerId) return _state.Provinces[i];
+                int currentId = queue.Dequeue();
+                var neighbours = _state.Provinces[currentId].Neighbours;
+                for (int i = 0; i < neighbours.Count; i++)
+                {
+                    int nId = neighbours[i];
+                    if (nId < 0 || nId >= _state.Provinces.Length || visited[nId]) continue;
+                    visited[nId] = true;
+
+                    var candidate = _state.Provinces[nId];
+                    if (candidate.OwnerId == playerId) return candidate;
+                    queue.Enqueue(nId);
+                }
             }
 
             return null;

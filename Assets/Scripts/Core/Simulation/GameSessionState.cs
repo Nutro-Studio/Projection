@@ -13,6 +13,7 @@ namespace Core.Simulation
         public readonly int[] LastLandedOwnerIds;
         public readonly Dictionary<(int PlayerA, int PlayerB), WarRelation> WarRelations = new();
         public readonly Dictionary<(int PlayerA, int PlayerB), OpenBordersAgreement> OpenBorders = new();
+        public readonly HashSet<(int ProposerId, int TargetId)> PendingOpenBordersOffers = new();
         public readonly Dictionary<(int EmbargoerId, int TargetId), EmbargoAgreement> Embargoes = new();
         public readonly HashSet<int> EdgeProvinceIds = new();
         public readonly bool CrisisEnabled;
@@ -22,6 +23,7 @@ namespace Core.Simulation
         public SetupPhase SetupPhase;
         public int SetupCursor;
         public readonly HashSet<int> SetupCapitalIds = new();
+        public readonly Dictionary<int, int> PlayerCapitalIds = new();
         public readonly HashSet<int> GuildsReachedProvinceThreshold = new();
         public readonly HashSet<int> CapitulatedZealots = new();
         public int MilitantCapitalId = -1;

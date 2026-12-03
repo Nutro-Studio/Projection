@@ -186,6 +186,7 @@ namespace Core.Actions
             int militantId = _state.CurrentPlayer.PlayerId;
             if (_state.MilitantCapitalId < 0) _state.MilitantCapitalId = capitalId;
             _state.SetupCapitalIds.Add(capitalId);
+            _state.PlayerCapitalIds[militantId] = capitalId;
 
             var capital = _state.Provinces[capitalId];
             var units = new List<UnitInstance>(capital.Units)
@@ -204,6 +205,7 @@ namespace Core.Actions
             int zealotId = _state.CurrentPlayer.PlayerId;
             if (_state.ZealotCapitalId < 0) _state.ZealotCapitalId = capitalId;
             _state.SetupCapitalIds.Add(capitalId);
+            _state.PlayerCapitalIds[zealotId] = capitalId;
 
             var capital = _state.Provinces[capitalId];
             var units = new List<UnitInstance>(capital.Units)

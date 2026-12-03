@@ -255,7 +255,7 @@ namespace Tests.Editor
                 new PlayerProfile(1, FactionType.Zealots, 10, 20, new List<UnitInstance>()),
                 new PlayerProfile(2, FactionType.Militants, 20, 0, new List<UnitInstance>())
             };
-            // P2 has 2 military units in province 1 (which has P1's church & presence)
+            // P2 has 4 military units in province 1 (which has P1's church & presence)
             var provinces = new[]
             {
                 new ProvinceState(0, "Z0", false, new[] { 1 }, 1, new List<UnitInstance>(),
@@ -264,7 +264,9 @@ namespace Tests.Editor
                     new List<UnitInstance>
                     {
                         new(1, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
-                        new(2, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
+                        new(2, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                        new(3, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                        new(4, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
                     },
                     churchOwnerId: 1, presenceToken: new ReligiousPresenceToken(1)),
                 new ProvinceState(2, "M1", false, new[] { 1, 3 }, 2, new List<UnitInstance>(),
@@ -296,6 +298,46 @@ namespace Tests.Editor
             int p1GoldBeforeFull = session.GetPlayer(1).Gold;
             session.EndTurn(); // P2 ends turn -> full tithes collected
             Assert.AreEqual(p1GoldBeforeFull + 2, session.GetPlayer(1).Gold);
+        }
+
+        [Test]
+        public void Capitulation_WithMoreThanFiveProvinces_CapsRebellionCellsAtFive_AndKeepsFormerCapital()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(1, FactionType.Militants, 10, 20, new List<UnitInstance>()),
+                new PlayerProfile(2, FactionType.Zealots, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new ProvinceState[11];
+            // P1 owns 8 provinces (0..7); province 0 is former capital (Fort + unit)
+            provinces[0] = new ProvinceState(0, "Cap", true, new[] { 1 }, 1,
+                new List<UnitInstance> { new(1, 1, FactionType.Militants, UnitType.RegularMilitary, 1, 1) });
+            for (int i = 1; i < 8; i++)
+            {
+                provinces[i] = new ProvinceState(i, $"P{i}", false, new[] { i - 1 }, 1, new List<UnitInstance>());
+            }
+            provinces[8] = new ProvinceState(8, "Z0", false, new[] { 7, 9 }, 2, new List<UnitInstance>());
+            provinces[9] = new ProvinceState(9, "Z1", false, new[] { 8, 10 }, 2, new List<UnitInstance>());
+            provinces[10] = new ProvinceState(10, "Z2", false, new[] { 9 }, 2, new List<UnitInstance>());
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: true);
+            for (int r = 0; r < 5; r++)
+            {
+                session.EndTurn();
+                session.EndTurn();
+            }
+
+            Assert.AreEqual(ActionResult.Ok, session.DeclareWar(2));
+            Assert.AreEqual(ActionResult.Ok, session.Capitulate(2));
+
+            int cellCount = 0;
+            for (int i = 0; i < session.Provinces.Count; i++)
+            {
+                if (session.Provinces[i].GetRebellionCell(1) != null) cellCount++;
+            }
+
+            Assert.AreEqual(5, cellCount);
+            Assert.IsNotNull(session.Provinces[0].GetRebellionCell(1));
         }
     }
 }

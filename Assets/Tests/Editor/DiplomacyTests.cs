@@ -78,11 +78,18 @@ namespace Tests.Editor
         {
             var session = CreateThreePlayerSession();
             Assert.AreEqual(ActionResult.DiplomacyCooldownActive, session.SignOpenBorders(P2));
-            AdvanceFullRounds(session, 3, 5); // Turn 6
-            Assert.AreEqual(6, session.TurnNumber);
+            AdvanceFullRounds(session, 3, 2); // Turn 3 (Open Borders unlocks at Turn 3)
+            Assert.AreEqual(3, session.TurnNumber);
 
+            // Offering Open Borders does not activate it until P2 accepts
             Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(P2));
+            Assert.IsFalse(session.HasOpenBorders(P1, P2));
+            Assert.IsTrue(session.HasPendingOpenBordersOffer(P1, P2));
+            session.EndTurn(); // P2
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(P1));
             Assert.IsTrue(session.HasOpenBorders(P1, P2));
+            session.EndTurn(); // P3
+            session.EndTurn(); // P1 (Turn 4)
 
             // P1 can move stronger army into P2's province 2 without capturing it
             Assert.AreEqual(ActionResult.Ok, session.BuyUnit(0));
@@ -96,22 +103,25 @@ namespace Tests.Editor
             // Cannot repeal before 5 turns
             Assert.AreEqual(ActionResult.DiplomacyCooldownActive, session.RepealOpenBorders(P2));
 
-            // Advance 5 rounds (Turn 6 -> Turn 11)
+            // Advance 5 rounds (Turn 4 -> Turn 9, 5 turns since signed on Turn 3)
             AdvanceFullRounds(session, 3, 5);
-            Assert.AreEqual(11, session.TurnNumber);
+            Assert.AreEqual(9, session.TurnNumber);
 
-            // Now can repeal; P1's military unit in P2's province 2 is expelled back to P1's province 0
+            // Now can repeal unilaterally; P1's military unit in P2's province 2 is expelled back to P1's province 0
             Assert.AreEqual(ActionResult.Ok, session.RepealOpenBorders(P2));
             Assert.IsFalse(session.HasOpenBorders(P1, P2));
             Assert.AreEqual(0, session.GetUnitsForPlayer(2, P1, UnitType.RegularMilitary).Count);
             Assert.AreEqual(2, session.GetUnitsForPlayer(0, P1, UnitType.RegularMilitary).Count);
 
-            // Cannot re-sign within 5 turns of repealing
+            // Cannot re-offer within 5 turns of repealing
             Assert.AreEqual(ActionResult.DiplomacyCooldownActive, session.SignOpenBorders(P2));
 
-            // After 5 more rounds (Turn 16), can re-sign
+            // After 5 more rounds (Turn 14), can re-offer and P2 can accept
             AdvanceFullRounds(session, 3, 5);
             Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(P2));
+            session.EndTurn(); // P2
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(P1));
+            Assert.IsTrue(session.HasOpenBorders(P1, P2));
         }
 
         [Test]
@@ -145,9 +155,13 @@ namespace Tests.Editor
             // P1 can kill Missionary without War/Open Borders
             Assert.AreEqual(ActionResult.Ok, session.AttackMissionaries(0, P2));
 
-            // Advance to Turn 6: sign Open Borders with P2, declare war on P3, move into P2's province 1 and raid P3's Trader!
+            // Advance to Turn 6: offer Open Borders with P2, P2 accepts, P1 declares war on P3, moves into P2's province 1 and raids P3's Trader
             AdvanceFullRounds(session, 3, 4); // Turn 6, P1
             Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(P2));
+            session.EndTurn(); // P2
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(P1));
+            session.EndTurn(); // P3
+            session.EndTurn(); // P1 (Turn 7)
             Assert.AreEqual(ActionResult.Ok, session.DeclareWar(P3));
             Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(0, 1, new[] { 1 })));
             Assert.AreEqual(ActionResult.Ok, session.RaidCaravan(1, P3));
@@ -379,9 +393,13 @@ namespace Tests.Editor
             AdvanceFullRounds(session, 3, 5); // Turn 6
 
             Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(P2));
+            session.EndTurn(); // P2 accepts Open Borders
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(P1));
+            session.EndTurn(); // P3
+            session.EndTurn(); // P1
             Assert.AreEqual(ActionResult.OpenBordersActive, session.DeclareEmbargo(P2));
 
-            AdvanceFullRounds(session, 3, 5); // Turn 11
+            AdvanceFullRounds(session, 3, 5); // Turn 12
             Assert.AreEqual(ActionResult.Ok, session.RepealOpenBorders(P2));
             Assert.AreEqual(ActionResult.Ok, session.DeclareEmbargo(P2));
 
@@ -392,9 +410,12 @@ namespace Tests.Editor
             session.EndTurn(); // P3
             session.EndTurn(); // P1
 
-            AdvanceFullRounds(session, 3, 5); // Turn 16
+            AdvanceFullRounds(session, 3, 5); // Turn 17
             Assert.AreEqual(ActionResult.Ok, session.RepealEmbargo(P2));
             Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(P2));
+            session.EndTurn(); // P2
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(P1));
+            Assert.IsTrue(session.HasOpenBorders(P1, P2));
         }
 
         [Test]
@@ -464,6 +485,74 @@ namespace Tests.Editor
             Assert.AreEqual(0, session.GetUnitsForPlayer(0, P3, UnitType.Trader).Count);
             // Foreign trading post in P2's realm is untouched
             Assert.IsTrue(session.Provinces[2].HasTradingPostOwnedBy(P3));
+        }
+
+        [Test]
+        public void OpenBorders_CanBeRejected_AndRepealExpelsMilitaryToNearestRealmProvinceViaBfs()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(P1, FactionType.Militants, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(P2, FactionType.Zealots, 20, 0, new List<UnitInstance>())
+            };
+            // Chain: 0 (P1_Far) - 1 (P1_Near) - 2 (P2_Border) - 3 (P2_Deep)
+            var provinces = new[]
+            {
+                new ProvinceState(0, "P1_Far", false, new[] { 1 }, P1, new List<UnitInstance>()),
+                new ProvinceState(1, "P1_Near", false, new[] { 0, 2 }, P1,
+                    new List<UnitInstance> { new(1, P1, FactionType.Militants, UnitType.RegularMilitary, 1, 1) }),
+                new ProvinceState(2, "P2_Border", false, new[] { 1, 3 }, P2, new List<UnitInstance>()),
+                new ProvinceState(3, "P2_Deep", false, new[] { 2 }, P2, new List<UnitInstance>())
+            };
+            var session = TestSessionFactory.Create(players, provinces);
+            AdvanceFullRounds(session, 2, 2); // Turn 3
+
+            // P1 offers Open Borders; P2 rejects
+            Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(P2));
+            session.EndTurn(); // P2
+            Assert.AreEqual(ActionResult.Ok, session.RejectOpenBorders(P1));
+            Assert.IsFalse(session.HasOpenBorders(P1, P2));
+            Assert.IsFalse(session.HasPendingOpenBordersOffer(P1, P2));
+            session.EndTurn(); // P1 (Turn 4)
+
+            // P1 offers again; P2 accepts
+            Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(P2));
+            session.EndTurn(); // P2
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(P1));
+            Assert.IsTrue(session.HasOpenBorders(P1, P2));
+            session.EndTurn(); // P1 (Turn 5)
+
+            // P1 moves unit from 1 -> 2 -> 3
+            Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(1, 2, new[] { 1 })));
+            session.EndTurn(); // P2
+            session.EndTurn(); // P1 (Turn 6)
+            Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(2, 3, new[] { 1 })));
+            AdvanceFullRounds(session, 2, 4); // Turn 10
+
+            // Repeal expels unit from 3 -> nearest P1 province (1, not 0!) via BFS
+            Assert.AreEqual(ActionResult.Ok, session.RepealOpenBorders(P2));
+            Assert.AreEqual(0, session.GetUnitsForPlayer(3, P1, UnitType.RegularMilitary).Count);
+            Assert.AreEqual(1, session.GetUnitsForPlayer(1, P1, UnitType.RegularMilitary).Count);
+            Assert.AreEqual(0, session.GetUnitsForPlayer(0, P1, UnitType.RegularMilitary).Count);
+        }
+
+        [Test]
+        public void CapitulateToTargetPlayer_RequiresWar_AndTransfersProvincesToTarget()
+        {
+            var session = CreateThreePlayerSession();
+
+            // Cannot capitulate to a player we are not at war with
+            Assert.AreEqual(ActionResult.NotAtWar, session.Capitulate(P2));
+            Assert.IsFalse(session.CanCapitulateTo(P2));
+
+            AdvanceFullRounds(session, 3, 5); // Turn 6
+            Assert.AreEqual(ActionResult.Ok, session.DeclareWar(P2));
+            Assert.IsTrue(session.CanCapitulateTo(P2));
+
+            Assert.AreEqual(ActionResult.Ok, session.Capitulate(P2));
+            Assert.AreEqual(FactionType.Guerrillas, session.GetPlayer(P1).Faction);
+            Assert.AreEqual(P2, session.Provinces[0].OwnerId);
+            Assert.AreEqual(P1, session.Provinces[0].GetRebellionCell(P1).OwnerId);
         }
     }
 }

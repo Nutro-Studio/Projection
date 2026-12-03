@@ -380,6 +380,34 @@ namespace Core.Simulation
         public ActionResult SignOpenBorders(int targetPlayerId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.SignOpenBorders(targetPlayerId);
 
+        public ActionResult AcceptOpenBorders(int proposerPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.AcceptOpenBorders(proposerPlayerId);
+
+        public ActionResult RejectOpenBorders(int proposerPlayerId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.RejectOpenBorders(proposerPlayerId);
+
+        public bool HasPendingOpenBordersOffer(int proposerId, int targetId) =>
+            _state.PendingOpenBordersOffers.Contains((proposerId, targetId))
+            && _state.IsNonGuerrilla(proposerId)
+            && _state.IsNonGuerrilla(targetId);
+
+        public IReadOnlyList<int> GetIncomingOpenBordersOfferProposerIds(int targetPlayerId)
+        {
+            var result = new List<int>();
+            if (!_state.IsNonGuerrilla(targetPlayerId)) return result;
+
+            for (int i = 0; i < _state.Players.Length; i++)
+            {
+                int otherId = _state.Players[i].PlayerId;
+                if (otherId != targetPlayerId && HasPendingOpenBordersOffer(otherId, targetPlayerId))
+                {
+                    result.Add(otherId);
+                }
+            }
+
+            return result;
+        }
+
         public ActionResult RepealOpenBorders(int targetPlayerId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _diplomacy.RepealOpenBorders(targetPlayerId);
 
@@ -404,6 +432,9 @@ namespace Core.Simulation
         // Turn & Crisis
         public bool CanCapitulate() => IsSetupComplete && !IsGameOver && _crisisDirector.CanCapitulate(CurrentPlayer);
 
+        public bool CanCapitulateTo(int targetPlayerId) =>
+            CanCapitulate() && _state.AreAtWar(CurrentPlayer.PlayerId, targetPlayerId);
+
         public bool CanVoluntaryShift(FactionType targetFaction) =>
             IsSetupComplete && !IsGameOver && CurrentPlayer.ActionPoints > 0 &&
             _crisisDirector.CanTriggerVoluntaryShift(CurrentPlayer, targetFaction,
@@ -419,8 +450,8 @@ namespace Core.Simulation
         public ActionResult EndTurn() =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.EndTurn();
 
-        public ActionResult Capitulate() =>
-            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.Capitulate();
+        public ActionResult Capitulate(int? targetPlayerId = null) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.Capitulate(targetPlayerId);
 
         public ActionResult VoluntaryShift(FactionType targetFaction) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.VoluntaryShift(targetFaction);
@@ -467,6 +498,12 @@ namespace Core.Simulation
         public bool IsAwaitingFreeFortSelection =>
             PendingGuildRecoveryMode == GuildRecoveryMode.PlaceFreeFort;
 
+        public bool IsAwaitingFreeRebellionCellSelection =>
+            PendingGuildRecoveryMode == GuildRecoveryMode.PlaceFreeRebellionCell;
+
+        public bool IsAwaitingFreeGuerrillaUnitSelection =>
+            PendingGuildRecoveryMode == GuildRecoveryMode.PlaceFreeGuerrillaUnit;
+
         public int PendingGuildDescentRemaining =>
             IsAwaitingGuildDescentSelection ? _state.PendingGuildRecoveryRemaining : 0;
 
@@ -485,6 +522,12 @@ namespace Core.Simulation
         public bool CanPlaceFreeFort(int provinceId) =>
             IsAwaitingFreeFortSelection && _turnAndCrisis.CanPlaceFreeFort(provinceId, CurrentPlayer.PlayerId);
 
+        public bool CanPlaceFreeRebellionCell(int provinceId) =>
+            IsAwaitingFreeRebellionCellSelection && _turnAndCrisis.CanPlaceFreeRebellionCell(provinceId, CurrentPlayer.PlayerId);
+
+        public bool CanPlaceFreeGuerrillaUnit(int provinceId) =>
+            IsAwaitingFreeGuerrillaUnitSelection && _turnAndCrisis.CanPlaceFreeGuerrillaUnit(provinceId, CurrentPlayer.PlayerId);
+
         public ActionResult PlaceTransitionTradingPost(int provinceId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _guildCommerce.PlaceTransitionTradingPost(provinceId);
 
@@ -499,5 +542,11 @@ namespace Core.Simulation
 
         public ActionResult PlaceFreeFort(int provinceId) =>
             !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.PlaceFreeFort(provinceId);
+
+        public ActionResult PlaceFreeRebellionCell(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.PlaceFreeRebellionCell(provinceId);
+
+        public ActionResult PlaceFreeGuerrillaUnit(int provinceId) =>
+            !IsSetupComplete ? ActionResult.SetupInProgress : _turnAndCrisis.PlaceFreeGuerrillaUnit(provinceId);
     }
 }

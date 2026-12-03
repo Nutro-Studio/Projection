@@ -351,7 +351,8 @@ namespace Core.Actions
             if (route.CurrentStepIndex >= route.Path.Count - 1)
             {
                 _state.ActiveCaravans.Remove(route.TraderUnitId);
-                int traversedCount = route.PriorTraversedCount + (route.Path.Count - 1);
+                int rawTraversed = route.PriorTraversedCount + (route.Path.Count - 1);
+                int traversedCount = route.PriorTraversedCount > 0 ? Math.Min(6, rawTraversed) : rawTraversed;
                 int extraPosts = Math.Max(0, CountOwnedTradingPosts(playerId) - _state.Config.StartingTradingPostCount);
                 int gainPerProvince = _state.Config.CaravanBaseGainPerProvince + (extraPosts / 2);
                 int routeProfit = traversedCount * gainPerProvince;

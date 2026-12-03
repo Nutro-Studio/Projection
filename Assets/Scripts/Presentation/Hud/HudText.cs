@@ -305,6 +305,10 @@ namespace Presentation.Hud
                 return "Your last Church was destroyed! Select a highlighted province to place a free Church.";
             if (guildRecoveryMode == GuildRecoveryMode.PlaceFreeFort)
                 return "Your last Fort was destroyed! Select one of your provinces to place a free Fort.";
+            if (guildRecoveryMode == GuildRecoveryMode.PlaceFreeRebellionCell)
+                return "You have no Rebellion Cells left! Select a province to place a free Rebellion Cell.";
+            if (guildRecoveryMode == GuildRecoveryMode.PlaceFreeGuerrillaUnit)
+                return "You have no military units left! Select one of your Rebellion Cells to place a free unit.";
             if (isTargetingMove) return "Click a highlighted province to move. Esc cancels.";
 
             return hasSelection

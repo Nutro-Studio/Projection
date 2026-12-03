@@ -36,9 +36,9 @@ namespace Core.Combat
                 ? 0
                 : Math.Min(defenderAssigned, context.Defenders.Count);
 
-            // 4. Resolve Fortification Armor (+1 HP + 0.5 per adjacent owned fort, rounded down)
+            // 4. Resolve Fortification Armor (+1 HP + 0.5 per adjacent owned fort, rounded down, capped at 3 HP total)
             bool fortArmorActive = context.DefenderHasFort && context.DefenderReceivesFortBonus;
-            int fortArmorBonus = fortArmorActive ? 1 + (Math.Max(0, context.DefenderAdjacentFortCount) / 2) : 0;
+            int fortArmorBonus = fortArmorActive ? Math.Min(2, 1 + (Math.Max(0, context.DefenderAdjacentFortCount) / 2)) : 0;
             var (survivingDefenders, defenderCasualties) = ApplyHitsToArmy(
                 context.Defenders,
                 attackerEffectiveHits,

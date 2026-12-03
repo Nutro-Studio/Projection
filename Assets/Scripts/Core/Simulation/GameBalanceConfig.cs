@@ -23,7 +23,7 @@
         public int HostileBuyoutBaseCost { get; init; } = 6;
         public int HostileBuyoutUnitPremium { get; init; } = 2;
         public int HostileBuyoutBuildingPremium { get; init; } = 2;
-        public int DefaultLevyPrice { get; init; } = 4;
+        public int DefaultLevyPrice { get; init; } = 3;
         public int LevyDurationTurns { get; init; } = 5;
         public int FortCost { get; init; } = 5;
         public int BuildFortVp { get; init; } = 1;

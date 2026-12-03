@@ -18,7 +18,7 @@ namespace Presentation.Config
         public int rebellionCellCost = 2;
         public int tradingPostCost = 4;
         public int fortCost = 5;
-        public int defaultLevyPrice = 4;
+        public int defaultLevyPrice = 3;
         public int levyDurationTurns = 5;
 
         [Header("Caravans & Buyouts")]

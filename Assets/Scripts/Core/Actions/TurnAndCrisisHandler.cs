@@ -13,6 +13,7 @@ namespace Core.Actions
         private readonly ICrisisDirector _crisisDirector;
         private readonly IReadOnlyDictionary<FactionType, IFactionRuleset> _rulesets;
         private readonly GuildCommerceHandler _guildCommerce;
+        private readonly Random _random = new();
 
         public TurnAndCrisisHandler(
             GameSessionState state,
@@ -89,16 +90,27 @@ namespace Core.Actions
             return ActionResult.Ok;
         }
 
-        public ActionResult Capitulate()
+        public ActionResult Capitulate(int? targetPlayerId = null)
         {
             if (_state.IsGameOver) return ActionResult.GameOver;
 
             var player = _state.CurrentPlayer;
             if (!_crisisDirector.CanCapitulate(player)) return ActionResult.InvalidRulesetShift;
 
+            int forcingPlayerId = -1;
+            if (targetPlayerId.HasValue)
+            {
+                if (targetPlayerId.Value == player.PlayerId || !_state.AreAtWar(player.PlayerId, targetPlayerId.Value))
+                {
+                    return ActionResult.NotAtWar;
+                }
+
+                forcingPlayerId = targetPlayerId.Value;
+            }
+
             var withUnits = player with { Units = CollectUnits(player.PlayerId) };
             var shift = _crisisDirector.ExecuteForcedCrisis(withUnits, isCapitulation: true);
-            ApplyShiftResult(shift, spendActionPoint: false);
+            ApplyShiftResult(shift, spendActionPoint: false, forcingPlayerId: forcingPlayerId);
             return ActionResult.Ok;
         }
 
@@ -216,14 +228,14 @@ namespace Core.Actions
                    && controlledProvinces < _state.Config.CrisisProvinceThreshold;
         }
 
-        private void ApplyShiftResult(CrisisShiftResult shift, bool spendActionPoint)
+        private void ApplyShiftResult(CrisisShiftResult shift, bool spendActionPoint, int forcingPlayerId = -1)
         {
             int ap = spendActionPoint
                 ? Math.Max(0, _state.CurrentPlayer.ActionPoints - 1)
                 : _state.CurrentPlayer.ActionPoints;
             _state.Players[_state.CurrentPlayerIndex] = shift.UpdatedProfile with { ActionPoints = ap };
 
-            SynchronizeBoardAfterShift(shift);
+            SynchronizeBoardAfterShift(shift, forcingPlayerId);
 
             if (_state.Players[_state.CurrentPlayerIndex].VictoryPoints >= _state.Config.VictoryPointsThreshold)
             {
@@ -285,6 +297,13 @@ namespace Core.Actions
                     _state.CapitulatedZealots.Add(playerId);
                 }
 
+                int formerCapitalId = _state.PlayerCapitalIds.TryGetValue(playerId, out int recordedCap)
+                                      && recordedCap >= 0
+                                      && recordedCap < _state.Provinces.Length
+                                      && _state.Provinces[recordedCap].OwnerId == playerId
+                    ? recordedCap
+                    : FindCapitalProvinceId(playerId, preferRebelCells: false);
+
                 int targetOwnerId = forcingPlayerId >= 0 ? forcingPlayerId : ProvinceState.NeutralOwner;
                 for (int p = 0; p < _state.Provinces.Length; p++)
                 {
@@ -296,6 +315,8 @@ namespace Core.Actions
 
                     _state.SetProvinceDirect(collapsed);
                 }
+
+                EnforceRebellionCellCap(playerId, formerCapitalId);
             }
             else if (shift.PreviousFaction == FactionType.Militants && shift.IsVoluntary)
             {
@@ -365,6 +386,7 @@ namespace Core.Actions
                 }
 
                 int capitalId = FindCapitalProvinceId(playerId, preferRebelCells: true);
+                if (capitalId >= 0) _state.PlayerCapitalIds[playerId] = capitalId;
                 for (int p = 0; p < _state.Provinces.Length; p++)
                 {
                     var province = _state.Provinces[p];
@@ -419,6 +441,34 @@ namespace Core.Actions
             if (shift.NewFaction == FactionType.Guilds)
             {
                 SetupGuildTransitionCapitals(playerId);
+            }
+        }
+
+        private void EnforceRebellionCellCap(int playerId, int protectedCapitalId)
+        {
+            int cap = _state.Config.AscensionProvinceThreshold;
+            var removable = new List<int>();
+            int totalCells = 0;
+
+            for (int p = 0; p < _state.Provinces.Length; p++)
+            {
+                if (_state.Provinces[p].GetRebellionCell(playerId) == null) continue;
+                totalCells++;
+                if (p != protectedCapitalId)
+                {
+                    removable.Add(p);
+                }
+            }
+
+            int excess = totalCells - cap;
+            while (excess > 0 && removable.Count > 0)
+            {
+                int pick = _random.Next(removable.Count);
+                int provId = removable[pick];
+                removable.RemoveAt(pick);
+
+                _state.SetProvinceDirect(_state.Provinces[provId].WithoutRebellionCell(playerId));
+                excess--;
             }
         }
 
@@ -487,6 +537,30 @@ namespace Core.Actions
                 if (CountOwnedFortsInRealm(player.PlayerId) < 1 && HasAnyValidFreeFortTarget(player.PlayerId))
                 {
                     _state.PendingGuildRecoveryMode = GuildRecoveryMode.PlaceFreeFort;
+                    _state.PendingGuildRecoveryPlayerId = player.PlayerId;
+                    _state.PendingGuildRecoveryRemaining = 1;
+                    _state.PendingGuildDescentFirstProvinceId = -1;
+                    return;
+                }
+
+                ClearPendingGuildRecovery();
+                return;
+            }
+
+            if (player.Faction == FactionType.Guerrillas)
+            {
+                if (CountRebelProvinces(player.PlayerId) < 1 && HasAnyValidFreeRebellionCellTarget(player.PlayerId))
+                {
+                    _state.PendingGuildRecoveryMode = GuildRecoveryMode.PlaceFreeRebellionCell;
+                    _state.PendingGuildRecoveryPlayerId = player.PlayerId;
+                    _state.PendingGuildRecoveryRemaining = 1;
+                    _state.PendingGuildDescentFirstProvinceId = -1;
+                    return;
+                }
+
+                if (CountPlayerRegularMilitary(player.PlayerId) < 1 && HasAnyValidFreeGuerrillaUnitTarget(player.PlayerId))
+                {
+                    _state.PendingGuildRecoveryMode = GuildRecoveryMode.PlaceFreeGuerrillaUnit;
                     _state.PendingGuildRecoveryPlayerId = player.PlayerId;
                     _state.PendingGuildRecoveryRemaining = 1;
                     _state.PendingGuildDescentFirstProvinceId = -1;
@@ -737,11 +811,39 @@ namespace Core.Actions
             return ActionResult.Ok;
         }
 
-        public bool CanPlaceFreeFort(int provinceId, int playerId) =>
-            provinceId >= 0
-            && provinceId < _state.Provinces.Length
-            && _state.Provinces[provinceId].OwnerId == playerId
-            && !_state.Provinces[provinceId].HasFort;
+        public bool CanPlaceFreeFort(int provinceId, int playerId)
+        {
+            if (provinceId < 0 || provinceId >= _state.Provinces.Length) return false;
+            var province = _state.Provinces[provinceId];
+            if (province.OwnerId != playerId || province.HasFort) return false;
+
+            if (HasPlayerRegularMilitary(province, playerId)) return true;
+
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                var p = _state.Provinces[i];
+                if (p.OwnerId == playerId && !p.HasFort && HasPlayerRegularMilitary(p, playerId))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool HasPlayerRegularMilitary(ProvinceState province, int playerId)
+        {
+            for (int i = 0; i < province.Units.Count; i++)
+            {
+                if (province.Units[i].OwnerPlayerId == playerId
+                    && province.Units[i].Type == UnitType.RegularMilitary)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public ActionResult PlaceFreeFort(int provinceId)
         {
@@ -764,6 +866,106 @@ namespace Core.Actions
             EvaluateGuildRecoveryForCurrentPlayer();
             _state.NotifyStateChanged();
             return ActionResult.Ok;
+        }
+
+        public bool CanPlaceFreeRebellionCell(int provinceId, int playerId) =>
+            provinceId >= 0
+            && provinceId < _state.Provinces.Length
+            && _state.Provinces[provinceId].OwnerId != ProvinceState.NeutralOwner
+            && _state.Provinces[provinceId].GetRebellionCell(playerId) == null;
+
+        public ActionResult PlaceFreeRebellionCell(int provinceId)
+        {
+            if (_state.IsGameOver) return ActionResult.GameOver;
+
+            var player = _state.CurrentPlayer;
+            if (_state.PendingGuildRecoveryMode != GuildRecoveryMode.PlaceFreeRebellionCell
+                || _state.PendingGuildRecoveryPlayerId != player.PlayerId
+                || player.Faction != FactionType.Guerrillas)
+            {
+                return ActionResult.InvalidRulesetShift;
+            }
+
+            if (!CanPlaceFreeRebellionCell(provinceId, player.PlayerId))
+            {
+                return _state.Provinces[provinceId].OwnerId == ProvinceState.NeutralOwner
+                    ? ActionResult.NeutralProvince
+                    : ActionResult.AlreadyBuilt;
+            }
+
+            _state.SetProvince(_state.Provinces[provinceId]
+                .WithUpsertedRebellionCell(new RebellionCell(player.PlayerId, false)));
+            EvaluateGuildRecoveryForCurrentPlayer();
+            _state.NotifyStateChanged();
+            return ActionResult.Ok;
+        }
+
+        public bool CanPlaceFreeGuerrillaUnit(int provinceId, int playerId) =>
+            provinceId >= 0
+            && provinceId < _state.Provinces.Length
+            && _state.Provinces[provinceId].GetRebellionCell(playerId) != null;
+
+        public ActionResult PlaceFreeGuerrillaUnit(int provinceId)
+        {
+            if (_state.IsGameOver) return ActionResult.GameOver;
+
+            var player = _state.CurrentPlayer;
+            if (_state.PendingGuildRecoveryMode != GuildRecoveryMode.PlaceFreeGuerrillaUnit
+                || _state.PendingGuildRecoveryPlayerId != player.PlayerId
+                || player.Faction != FactionType.Guerrillas)
+            {
+                return ActionResult.InvalidRulesetShift;
+            }
+
+            if (!CanPlaceFreeGuerrillaUnit(provinceId, player.PlayerId))
+            {
+                return ActionResult.NoRebellionCell;
+            }
+
+            var province = _state.Provinces[provinceId];
+            var units = new List<UnitInstance>(province.Units)
+            {
+                new(_state.NextUnitId++, player.PlayerId, FactionType.Guerrillas, UnitType.RegularMilitary, 1, 1)
+            };
+            _state.SetProvince(province.WithUnits(units));
+            EvaluateGuildRecoveryForCurrentPlayer();
+            _state.NotifyStateChanged();
+            return ActionResult.Ok;
+        }
+
+        private bool HasAnyValidFreeRebellionCellTarget(int playerId)
+        {
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                if (CanPlaceFreeRebellionCell(i, playerId)) return true;
+            }
+
+            return false;
+        }
+
+        private bool HasAnyValidFreeGuerrillaUnitTarget(int playerId)
+        {
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                if (CanPlaceFreeGuerrillaUnit(i, playerId)) return true;
+            }
+
+            return false;
+        }
+
+        private int CountPlayerRegularMilitary(int playerId)
+        {
+            int count = 0;
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                var units = _state.Provinces[i].Units;
+                for (int u = 0; u < units.Count; u++)
+                {
+                    if (units[u].OwnerPlayerId == playerId && units[u].Type == UnitType.RegularMilitary) count++;
+                }
+            }
+
+            return count;
         }
 
         private int CountOwnedChurches(int playerId)
@@ -884,14 +1086,42 @@ namespace Core.Actions
         private int CalculateTurnEndVictoryPoints(PlayerProfile player, int controlledProvinces, int bankedGold) =>
             player.Faction switch
             {
-                FactionType.Militants => controlledProvinces / 3,
-                FactionType.Zealots => CountPresenceProvinces(player.PlayerId),
+                FactionType.Militants => controlledProvinces / 2,
+                FactionType.Zealots => CountScoringPresenceProvinces(player.PlayerId),
                 FactionType.Guilds => _guildCommerce.CountOwnedTradingPosts(player.PlayerId)
-                                      + (Math.Max(0, bankedGold) / 10)
+                                      + Math.Min(4, Math.Max(0, bankedGold) / 15)
                                       + (_state.QualifyingCaravanRoutesThisTurn * 2),
                 FactionType.Guerrillas => CountActiveRebellionProvinces(player.PlayerId),
                 _ => controlledProvinces * _state.Config.VictoryPointsPerProvince
             };
+
+        private int CountScoringPresenceProvinces(int playerId)
+        {
+            int count = 0;
+            for (int i = 0; i < _state.Provinces.Length; i++)
+            {
+                var p = _state.Provinces[i];
+                if (!p.HasPresenceOwnedBy(playerId)) continue;
+
+                bool connected = p.OwnerId == playerId || p.HasChurchOwnedBy(playerId);
+                if (!connected)
+                {
+                    for (int n = 0; n < p.Neighbours.Count; n++)
+                    {
+                        var neighbour = _state.Provinces[p.Neighbours[n]];
+                        if (neighbour.OwnerId == playerId || neighbour.HasChurchOwnedBy(playerId))
+                        {
+                            connected = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (connected) count++;
+            }
+
+            return count;
+        }
 
         private void CollectChurchTithes()
         {
@@ -930,9 +1160,11 @@ namespace Core.Actions
                             continue;
                         }
 
-                        int prevTotal = (unitCount * _state.Config.ChurchTithe) / divisor;
-                        int nextTotal = ((unitCount + 1) * _state.Config.ChurchTithe) / divisor;
-                        int due = nextTotal - prevTotal;
+                        int prevGroups = (unitCount + 1) / 2;
+                        int nextGroups = (unitCount + 2) / 2;
+                        int due = isCapitulatedZealot
+                            ? ((nextGroups * _state.Config.ChurchTithe) / 2) - ((prevGroups * _state.Config.ChurchTithe) / 2)
+                            : (nextGroups - prevGroups) * _state.Config.ChurchTithe;
 
                         if (_state.CurrentPlayer.Gold < due) continue;
 

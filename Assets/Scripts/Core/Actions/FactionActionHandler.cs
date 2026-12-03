@@ -106,7 +106,8 @@ namespace Core.Actions
 
             _state.SetProvince(updated);
             _state.AddGold(_state.CurrentPlayerIndex, -_state.Config.ChurchCost);
-            _state.AddVictoryPoints(_state.CurrentPlayerIndex, _state.Config.BuildChurchVp);
+            int churchVp = isOwnProvince ? 1 : _state.Config.BuildChurchVp;
+            _state.AddVictoryPoints(_state.CurrentPlayerIndex, churchVp);
             _state.SpendActionPoint();
             _state.NotifyStateChanged();
             return ActionResult.Ok;
@@ -282,7 +283,7 @@ namespace Core.Actions
             if (cell == null) return ActionResult.NoRebellionCell;
             if (cell.IsOpenRebellion) return ActionResult.AlreadyBuilt;
 
-            int vpGained = 0;
+            int vpGained = 1;
             var remainingUnits = new List<UnitInstance>(province.Units.Count);
             for (int i = 0; i < province.Units.Count; i++)
             {

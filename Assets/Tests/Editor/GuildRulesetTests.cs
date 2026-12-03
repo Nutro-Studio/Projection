@@ -227,10 +227,14 @@ namespace Tests.Editor
                 session.EndTurn(); // Guilds
             }
             Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(MilitantPlayer));
+            session.EndTurn(); // Militants accepts Open Borders
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(GuildPlayer));
+            session.EndTurn(); // Zealots
+            session.EndTurn(); // Guilds
 
-            Assert.AreEqual(ActionResult.Ok, session.LevyEscort(1, MilitantPlayer, 4));
-            Assert.AreEqual(16, session.CurrentPlayer.Gold); // 10 + 5*2 passive trading post income - 4 levy
-            Assert.AreEqual(19, session.GetPlayer(MilitantPlayer).Gold); // 10 + 5*1 upkeep + 4 levy
+            Assert.AreEqual(ActionResult.Ok, session.LevyEscort(1, MilitantPlayer, 3));
+            Assert.AreEqual(19, session.CurrentPlayer.Gold); // 10 + 6*2 passive trading post income - 3 levy
+            Assert.AreEqual(19, session.GetPlayer(MilitantPlayer).Gold); // 10 + 6*1 upkeep + 3 levy
 
             // Levy came at the expense of Militants' existing military unit
             Assert.AreEqual(0, session.GetUnitsForPlayer(1, MilitantPlayer, UnitType.RegularMilitary).Count);
@@ -272,14 +276,19 @@ namespace Tests.Editor
                 session.EndTurn(); // Zealots
                 session.EndTurn(); // Guilds
             }
-            session.EndTurn(); // Militants (Turn 6): buy a unit, sign Open Borders with Zealots, move 1 unit to Zealot province 2
+            session.EndTurn(); // Militants (Turn 6): buy a unit, offer Open Borders with Zealots
             Assert.AreEqual(ActionResult.Ok, session.BuyUnit(1));
             Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(ZealotPlayer));
+            session.EndTurn(); // Zealots: accept Open Borders from Militants
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(MilitantPlayer));
+            session.EndTurn(); // Guilds: offer Open Borders with Zealots
+            Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(ZealotPlayer));
+            session.EndTurn(); // Militants: move 1 unit to Zealot province 2, declare war on Guilds
             Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(1, 2, new[] { 2 })));
             Assert.AreEqual(ActionResult.Ok, session.DeclareWar(GuildPlayer));
-            session.EndTurn(); // Zealots
-            session.EndTurn(); // Guilds: sign Open Borders with Zealots so we can levy in Zealot province 2
-            Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(ZealotPlayer));
+            session.EndTurn(); // Zealots: accept Open Borders from Guilds
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(GuildPlayer));
+            session.EndTurn(); // Guilds: buy trader, move to 2, levy escort in 2
             Assert.AreEqual(ActionResult.Ok, session.BuyTrader(3));
             var trader3 = session.GetUnitsForPlayer(3, GuildPlayer, UnitType.Trader)[0].Id;
             Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(3, 2, new[] { trader3 })));
@@ -294,7 +303,7 @@ namespace Tests.Editor
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(2, GuildPlayer));
             Assert.AreEqual(0, session.GetUnitsForPlayer(2, GuildPlayer, UnitType.RegularMilitary).Count);
             Assert.AreEqual(0, session.GetUnitsForPlayer(2, GuildPlayer, UnitType.Trader).Count);
-            Assert.AreEqual(18, session.CurrentPlayer.Gold); // 10 + 5*1 upkeep - 3 buy + 0 upkeep + 4 levy + 2 trader raid bounty
+            Assert.AreEqual(19, session.CurrentPlayer.Gold); // 10 + 7*1 upkeep - 3 buy + 0 upkeep + 3 levy + 2 trader raid bounty
         }
 
         [Test]
@@ -308,14 +317,19 @@ namespace Tests.Editor
                 session.EndTurn(); // Zealots
                 session.EndTurn(); // Guilds
             }
-            session.EndTurn(); // Militants (Turn 6): buy 2 more units in province 1 (total 3), sign Open Borders with Zealots, move 2 units to 2
+            session.EndTurn(); // Militants (Turn 6): buy 2 more units in province 1 (total 3), offer Open Borders with Zealots
             Assert.AreEqual(ActionResult.Ok, session.BuyUnit(1));
             Assert.AreEqual(ActionResult.Ok, session.BuyUnit(1));
             Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(ZealotPlayer));
+            session.EndTurn(); // Zealots: accept Open Borders from Militants
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(MilitantPlayer));
+            session.EndTurn(); // Guilds: offer Open Borders with Zealots
+            Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(ZealotPlayer));
+            session.EndTurn(); // Militants: move 1 unit to 2
             Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(1, 2, new[] { 2 })));
-            session.EndTurn(); // Zealots
+            session.EndTurn(); // Zealots: accept Open Borders from Guilds
+            Assert.AreEqual(ActionResult.Ok, session.AcceptOpenBorders(GuildPlayer));
             session.EndTurn(); // Guilds
-            Assert.AreEqual(ActionResult.Ok, session.SignOpenBorders(ZealotPlayer));
             Assert.AreEqual(ActionResult.Ok, session.BuyTrader(3));
             var trader3 = session.GetUnitsForPlayer(3, GuildPlayer, UnitType.Trader)[0].Id;
             Assert.AreEqual(ActionResult.Ok, session.MoveArmy(new MoveUnitsCommand(3, 2, new[] { trader3 })));
@@ -353,7 +367,7 @@ namespace Tests.Editor
 
             session.EndTurn();
 
-            Assert.AreEqual(9, session.GetPlayer(GuildPlayer).VictoryPoints);
+            Assert.AreEqual(8, session.GetPlayer(GuildPlayer).VictoryPoints);
         }
 
         [Test]

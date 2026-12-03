@@ -412,12 +412,12 @@ namespace Tests.Editor
             session.BuyMissionary(AttackerHome);
             session.Consecrate(AttackerHome);
             Assert.AreEqual(ActionResult.Ok, session.BuildChurch(AttackerHome));
-            Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
+            Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
 
             session.EndTurn();
 
-            // 2 VP (Church) + 1 VP (1 Religious Presence token at upkeep) = 3 VP
-            Assert.AreEqual(3, session.GetPlayer(Attacker).VictoryPoints);
+            // 1 VP (own-realm Church) + 1 VP (1 Religious Presence token at upkeep) = 2 VP
+            Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
         }
 
         [Test]
@@ -431,8 +431,8 @@ namespace Tests.Editor
             session.PlaceRebellionCell(AttackerHome); // Undercover cell must not award upkeep VP
             session.EndTurn();
 
-            // Guerrillas earned +1 VP at the end of their turn for 1 active rebellion province
-            Assert.AreEqual(1, session.GetPlayer(Defender).VictoryPoints);
+            // Guerrillas earned +1 VP on InciteRebellion + 1 VP at turn end = 2 VP
+            Assert.AreEqual(2, session.GetPlayer(Defender).VictoryPoints);
 
             // Militants attack DefenderHome and lose -> Guerrillas earn +2 VP for defending rebellion zone
             _dice.AttackerRoll = (1, 1, 1);
@@ -440,7 +440,7 @@ namespace Tests.Editor
             session.DeclareWar(Defender);
             MoveAllMovable(session, AttackerHome, DefenderHome);
             Assert.AreEqual(ActionResult.Ok, session.InitiateBattle(DefenderHome, Defender));
-            Assert.AreEqual(3, session.GetPlayer(Defender).VictoryPoints);
+            Assert.AreEqual(4, session.GetPlayer(Defender).VictoryPoints);
         }
         
         [Test]
@@ -995,8 +995,9 @@ namespace Tests.Editor
             session.EndTurn();
             session.EndTurn();
 
-            Assert.AreEqual(GameSession.StartingGold - 3 + 1, session.GetPlayer(Defender).Gold);
-            Assert.AreEqual(GameSession.StartingGold + 1 + 3, session.GetPlayer(Attacker).Gold);
+            // 3 units -> ceil(3 / 2) = 2G tithe
+            Assert.AreEqual(GameSession.StartingGold - 2 + 1, session.GetPlayer(Defender).Gold);
+            Assert.AreEqual(GameSession.StartingGold + 1 + 2, session.GetPlayer(Attacker).Gold);
             Assert.AreEqual(3, session.Provinces[DefenderHome].Units.Count);
         }
 
@@ -1008,8 +1009,9 @@ namespace Tests.Editor
             session.EndTurn();
             session.EndTurn();
 
+            // 1G pays for units 1 & 2 (ceil(2/2)=1G); unit 3 cannot be covered and is disbanded
             Assert.AreEqual(1, session.GetPlayer(Defender).Gold);
-            Assert.AreEqual(1, session.Provinces[DefenderHome].Units.Count);
+            Assert.AreEqual(2, session.Provinces[DefenderHome].Units.Count);
         }
 
         [Test]
@@ -1152,8 +1154,8 @@ namespace Tests.Editor
             session.EndTurn();
             session.EndTurn();
 
-            Assert.AreEqual(GameSession.StartingGold - 6 + 2 - 3, session.CurrentPlayer.Gold,
-                "6G spent recruiting, two provinces of revenue (+2G), three units of tithe (-3G).");
+            Assert.AreEqual(GameSession.StartingGold - 6 + 2 - 2, session.CurrentPlayer.Gold,
+                "6G spent recruiting, two provinces of revenue (+2G), three units of tithe ceil(3/2)=2G (-2G).");
             // Presence cannot be cleansed while church remains.
             Assert.AreEqual(ActionResult.NothingToPurge, session.CleanseProvince(DefenderHome));
             Assert.IsTrue(session.Provinces[DefenderHome].HasChurch);
@@ -1163,7 +1165,8 @@ namespace Tests.Editor
             Assert.AreEqual(ActionResult.Ok, session.Inquisition(DefenderHome));
             Assert.IsFalse(session.Provinces[DefenderHome].HasChurch);
             Assert.IsNull(session.Provinces[DefenderHome].PresenceToken);
-            Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
+            // 1 VP (2 provinces / 2 at turn end) + 1 VP (Inquisition) = 2 VP
+            Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
         }
 
         [Test]
@@ -1426,8 +1429,8 @@ namespace Tests.Editor
             Assert.IsFalse(target.HasTradingPost);
             Assert.IsNull(target.PresenceToken);
             Assert.AreEqual(Attacker, target.OwnerId);
-            Assert.AreEqual(4, session.GetPlayer(Attacker).VictoryPoints,
-                "1 VP each for Fort, Church, Trading Post, and Religious Presence Token (units score 0).");
+            Assert.AreEqual(5, session.GetPlayer(Attacker).VictoryPoints,
+                "1 VP base for InciteRebellion + 1 VP each for Fort, Church, Trading Post, and Religious Presence Token.");
         }
 
         [Test]
@@ -1629,10 +1632,10 @@ namespace Tests.Editor
             Assert.AreEqual(2, session.Provinces[0].PresenceTokens.Count);
             Assert.AreEqual(2, session.Provinces[0].RebellionCells.Count);
 
-            // Attacker incites rebellion -> removes 2 churches (+2), 2 presence tokens (+2),
-            // guerrilla2's cell, and 2 enemy guerrilla units (+2) = 6 VP.
+            // Attacker incites rebellion -> 1 base + 2 churches (+2), 2 presence tokens (+2),
+            // guerrilla2's cell, and 2 enemy guerrilla units (+2) = 7 VP.
             Assert.AreEqual(ActionResult.Ok, session.InciteRebellion(0));
-            Assert.AreEqual(6, session.GetPlayer(Attacker).VictoryPoints);
+            Assert.AreEqual(7, session.GetPlayer(Attacker).VictoryPoints);
             Assert.AreEqual(1, session.Provinces[0].RebellionCells.Count);
             Assert.AreEqual(Attacker, session.Provinces[0].RebellionCells[0].OwnerId);
             Assert.AreEqual(1, session.Provinces[0].Units.Count);
@@ -1742,6 +1745,103 @@ namespace Tests.Editor
             Assert.AreEqual(ActionResult.Ok, session.PlaceFreeFort(0));
             Assert.IsFalse(session.IsAwaitingFreeFortSelection);
             Assert.IsTrue(session.Provinces[0].HasFort);
+        }
+
+        [Test]
+        public void Militants_TurnEndVp_FloorProvincesOverTwo_AndFortArmorCappedAtThreeHp()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Militants, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Militants, 20, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "M0", true, new[] { 1 }, Attacker, new List<UnitInstance>()),
+                new ProvinceState(1, "M1", false, new[] { 0, 2 }, Attacker, new List<UnitInstance>()),
+                new ProvinceState(2, "M2", false, new[] { 1 }, Attacker, new List<UnitInstance>()),
+                new ProvinceState(3, "D0", true, new int[0], Defender, new List<UnitInstance>())
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+            session.EndTurn(); // 3 provinces -> floor(3 / 2) = 1 VP
+            Assert.AreEqual(1, session.GetPlayer(Attacker).VictoryPoints);
+
+            // 4 adjacent forts -> strength still gets +1 + 2, but combat Fort Armor is capped at 3 HP (2 armor + 1 base)
+            var combat = new RootCombatService(new ScriptedDiceRoller { AttackerRoll = (1, 1, 1), DefenderRoll = (0, 0, 0) });
+            var res = combat.ResolveBattle(new CombatContext(
+                new List<UnitInstance>
+                {
+                    new(1, 1, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                    new(2, 1, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                    new(3, 1, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
+                },
+                new List<UnitInstance>
+                {
+                    new(4, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
+                },
+                DefenderHasFort: true,
+                DefenderReceivesFortBonus: true,
+                DefenderAdjacentFortCount: 4));
+            // 3 hits against capped 3 HP defender -> 1 casualty (0 surviving defenders)
+            Assert.AreEqual(0, res.SurvivingDefenders.Count);
+        }
+
+        [Test]
+        public void Zealots_PresenceVp_RequiresChurchOrAdjacencyToChurchOrOwnProvince()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Zealots, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Militants, 20, 0, new List<UnitInstance>())
+            };
+            // 0 (Zealot own, Church) - 1 (Militant, Presence: adj to 0, scores!) - 2 (Militant) - 3 (Militant, isolated Presence: does NOT score!)
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Z0", false, new[] { 1 }, Attacker, new List<UnitInstance>(),
+                    churchOwnerId: Attacker, presenceToken: new ReligiousPresenceToken(Attacker)),
+                new ProvinceState(1, "M0", false, new[] { 0, 2 }, Defender, new List<UnitInstance>(),
+                    presenceToken: new ReligiousPresenceToken(Attacker)),
+                new ProvinceState(2, "M1", false, new[] { 1, 3 }, Defender, new List<UnitInstance>()),
+                new ProvinceState(3, "M2", false, new[] { 2 }, Defender, new List<UnitInstance>(),
+                    presenceToken: new ReligiousPresenceToken(Attacker))
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+            session.EndTurn();
+            // Only provinces 0 and 1 score (+2 VP); isolated province 3 does not score
+            Assert.AreEqual(2, session.GetPlayer(Attacker).VictoryPoints);
+        }
+
+        [Test]
+        public void Guerrillas_WithNoCellsOrNoUnits_PlaceFreeCellThenFreeUnit()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(Attacker, FactionType.Guerrillas, 0, 0, new List<UnitInstance>()),
+                new PlayerProfile(Defender, FactionType.Militants, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Neutral", false, new[] { 1 }, ProvinceState.NeutralOwner, new List<UnitInstance>()),
+                new ProvinceState(1, "M0", false, new[] { 0 }, Defender, new List<UnitInstance>())
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+
+            // End Guerrillas -> Militants -> Guerrillas: 0 cells and 0 military units
+            session.EndTurn();
+            session.EndTurn();
+
+            Assert.IsTrue(session.IsAwaitingFreeRebellionCellSelection);
+            Assert.AreEqual(ActionResult.NeutralProvince, session.PlaceFreeRebellionCell(0));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceFreeRebellionCell(1));
+            Assert.IsFalse(session.IsAwaitingFreeRebellionCellSelection);
+            Assert.IsNotNull(session.Provinces[1].GetRebellionCell(Attacker));
+
+            // Next step: 0 military units -> must place 1 free military unit in a cell province
+            Assert.IsTrue(session.IsAwaitingFreeGuerrillaUnitSelection);
+            Assert.AreEqual(ActionResult.NoRebellionCell, session.PlaceFreeGuerrillaUnit(0));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceFreeGuerrillaUnit(1));
+            Assert.IsFalse(session.IsAwaitingFreeGuerrillaUnitSelection);
+            Assert.AreEqual(1, session.GetUnitsForPlayer(1, Attacker, UnitType.RegularMilitary).Count);
         }
     }
 }
