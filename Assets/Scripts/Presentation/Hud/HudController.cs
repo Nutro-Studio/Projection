@@ -1052,7 +1052,9 @@ namespace Presentation.Hud
 
         /// <summary>
         /// Adds an action button. An unavailable action stays visible but greyed out; hovering or
-        /// clicking it shows why it can't be used right now underneath it.
+        /// clicking it shows why in a bubble floating above the button. The bubble is absolutely
+        /// positioned so it never changes the panel's height (which would move the button away
+        /// from the pointer and make it flicker).
         /// </summary>
         private void AddActionButton(
             VisualElement container, string label, bool enabled, Action onClick, string reason = null)
@@ -1060,19 +1062,24 @@ namespace Presentation.Hud
             var button = new Button { text = label, focusable = false };
             button.AddToClassList("action-button");
             button.AddToClassList("action-button--compact");
-            container.Add(button);
 
             if (enabled)
             {
+                container.Add(button);
                 button.clicked += onClick;
                 return;
             }
 
+            var slot = new VisualElement();
+            slot.AddToClassList("unavailable-slot");
+            container.Add(slot);
+            slot.Add(button);
+
             button.AddToClassList(UnavailableClass);
-            var why = new Label(UnavailableReason(label, reason));
+            var why = new Label(UnavailableReason(label, reason)) { pickingMode = PickingMode.Ignore };
             why.AddToClassList("unavailable-reason");
             why.style.display = DisplayStyle.None;
-            container.Add(why);
+            slot.Add(why);
 
             button.RegisterCallback<PointerEnterEvent>(_ => why.style.display = DisplayStyle.Flex);
             button.RegisterCallback<PointerLeaveEvent>(_ => why.style.display = DisplayStyle.None);

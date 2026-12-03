@@ -499,11 +499,21 @@
     color: rgb(62, 58, 52);
 }
 
+.unavailable-slot {
+    position: relative;
+}
+
+/* Floating bubble above the button: absolute, so showing it never resizes the panel. */
 .unavailable-reason {
-    margin: 2px 4px 4px 4px;
-    padding: 0;
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 100%;
+    margin-bottom: -2px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background-color: rgb(58, 38, 22);
     font-size: 13px;
     white-space: normal;
-    -unity-font-style: italic;
-    color: rgb(150, 40, 28);
+    color: rgb(250, 240, 216);
 }
