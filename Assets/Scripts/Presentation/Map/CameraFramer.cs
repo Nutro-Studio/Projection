@@ -176,7 +176,8 @@ namespace Presentation.Map
             if (mouse != null)
             {
                 float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
+                bool overUi = _isPointerOverUi != null && _isPointerOverUi(mouse.position.ReadValue());
+                if (Mathf.Abs(scroll) > 0.01f && !overUi)
                 {
                     float delta = -Mathf.Sign(scroll) * _zoomSpeed;
                     ApplyZoom(delta, mouse.position.ReadValue());

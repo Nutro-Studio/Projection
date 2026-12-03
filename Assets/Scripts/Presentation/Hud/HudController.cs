@@ -3,6 +3,8 @@ using Core.Combat;
 using Core.Crisis;
 using Core.Board;
 using Core.Simulation;
+using Presentation.Audio;
+using Presentation.Config;
 using Presentation.Map;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -13,6 +15,9 @@ namespace Presentation.Hud
     public class HudController : MonoBehaviour
     {
         private const float BannerSeconds = 4f;
+        private const float EndTurnConfirmSeconds = 3f;
+        private const string EndTurnLabel = "End turn (Space)";
+        private const string EndTurnConfirmLabel = "Confirm end turn (Space)";
 
         private GameSession _session;
         private HudInteraction _interaction;
@@ -55,6 +60,20 @@ namespace Presentation.Hud
         private VisualElement _victoryOverlay;
         private Label _victoryLabel;
         private float _bannerLeft;
+        private VisualElement _topBar;
+        private HowToPlayPanel _howToPlay;
+        private SettingsPanel _settings;
+        private PauseMenuView _pauseMenu;
+        private TurnHandoffView _handoff;
+        private StandingsView _standings;
+        private StandingsView _victoryStandings;
+        private int _lastPlayerId = -1;
+        private ActionResult _lastReportedResult = ActionResult.Ok;
+        private float _endTurnArmedLeft;
+
+        /// <summary>True while a menu, rules page or the turn hand-off screen covers the map.</summary>
+        public bool IsInputBlocked =>
+            _handoff.IsOpen || _pauseMenu.IsAnyOpen || _victoryOverlay.style.display == DisplayStyle.Flex;
 
         public void Initialize(GameSession session, HudInteraction interaction, ICrisisDirector crisisDirector)
         {
@@ -76,6 +95,8 @@ namespace Presentation.Hud
 
         public bool IsPointerOverUi(Vector2 screenPosition)
         {
+            if (IsInputBlocked) return true;
+
             var panel = _root.panel;
             var flipped = new Vector2(screenPosition.x, Screen.height - screenPosition.y);
             return panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, flipped)) != null;
@@ -86,13 +107,59 @@ namespace Presentation.Hud
         /// </summary>
         public void ConfirmOrEndTurn()
         {
+            if (_handoff.IsOpen || _pauseMenu.IsAnyOpen) return;
+
             if (_diceRoll.IsVisible)
             {
                 _diceRoll.Dismiss();
                 return;
             }
 
+            RequestEndTurn();
+        }
+
+        /// <summary>Enter starts the next player's turn from the hand-off screen.</summary>
+        public void ConfirmHandoff() => _handoff.Start();
+
+        /// <summary>Esc closes the topmost panel; otherwise cancels targeting or opens the pause menu.</summary>
+        public void HandleEscape()
+        {
+            if (_handoff.IsOpen) return;
+
+            if (!_pauseMenu.IsAnyOpen && _interaction.Targeting != TargetingMode.None)
+            {
+                _interaction.CancelTargeting();
+                return;
+            }
+
+            _pauseMenu.HandleEscape();
+        }
+
+        /// <summary>
+        /// Ending a turn with Action Points left needs a second press within a few seconds,
+        /// so a stray Space or click doesn't throw the turn away.
+        /// </summary>
+        private void RequestEndTurn()
+        {
+            if (!_session.IsSetupComplete || _session.IsGameOver) return;
+
+            int apLeft = _session.CurrentPlayer.ActionPoints;
+            if (apLeft > 0 && _endTurnArmedLeft <= 0f)
+            {
+                _endTurnArmedLeft = EndTurnConfirmSeconds;
+                _endTurnButton.text = EndTurnConfirmLabel;
+                _statusLabel.text = HudText.EndTurnConfirm(apLeft);
+                return;
+            }
+
+            DisarmEndTurn();
             _interaction.EndTurn();
+        }
+
+        private void DisarmEndTurn()
+        {
+            _endTurnArmedLeft = 0f;
+            _endTurnButton.text = EndTurnLabel;
         }
 
         private void BindElements(VisualElement root)
@@ -145,7 +212,31 @@ namespace Presentation.Hud
             _moveButton.clicked += _interaction.BeginMove;
             _moveFewerButton.clicked += _interaction.DecreaseUnitsToMove;
             _moveMoreButton.clicked += _interaction.IncreaseUnitsToMove;
-            _endTurnButton.clicked += _interaction.EndTurn;
+            _endTurnButton.clicked += RequestEndTurn;
+
+            _topBar = root.Q<VisualElement>("top-bar");
+            var hudRoot = root.Q<VisualElement>("hud-root");
+            _standings = new StandingsView("Standings", "standings");
+            hudRoot.Insert(1, _standings.Root);
+
+            _victoryStandings = new StandingsView("Final standings", "victory-standings");
+            var victoryCard = _victoryOverlay.ElementAt(0);
+            victoryCard.Add(_victoryStandings.Root);
+            var victoryButtons = new VisualElement();
+            victoryButtons.AddToClassList("modal-buttons");
+            victoryButtons.AddToClassList("victory-actions");
+            victoryButtons.Add(ModalUi.Button("Main Menu",
+                () => UnityEngine.SceneManagement.SceneManager.LoadScene(PauseMenuView.MainMenuSceneName), primary: true));
+            victoryButtons.Add(ModalUi.Button("Quit", PauseMenuView.Quit));
+            victoryCard.Add(victoryButtons);
+
+            _howToPlay = new HowToPlayPanel(hudRoot);
+            _settings = new SettingsPanel(hudRoot);
+            _pauseMenu = new PauseMenuView(hudRoot, _howToPlay, _settings);
+            _handoff = new TurnHandoffView(hudRoot);
+            root.Q<Button>("menu-button").clicked += _pauseMenu.Open;
+            root.Q<Button>("help-button").clicked += () => _howToPlay.Open();
+            SoundBoard.AttachButtonClicks(root);
 
             _banner.style.display = DisplayStyle.None;
             _victoryOverlay.style.display = DisplayStyle.None;
@@ -158,6 +249,18 @@ namespace Presentation.Hud
             if (_session == null) return;
 
             _diceRoll.Tick(Time.deltaTime);
+
+            if (_endTurnArmedLeft > 0f)
+            {
+                _endTurnArmedLeft -= Time.unscaledDeltaTime;
+                if (_endTurnArmedLeft <= 0f)
+                {
+                    DisarmEndTurn();
+                    RefreshStatus();
+                }
+            }
+
+            if (_handoff.IsOpen) return;
 
             if (_bannerLeft > 0f)
             {
@@ -181,6 +284,12 @@ namespace Presentation.Hud
             _vpLabel.text = HudText.VictoryPoints(player.VictoryPoints, _session.Config);
             _turnLabel.text = HudText.Turn(_session.TurnNumber);
             _endTurnButton.SetEnabled(_session.IsSetupComplete && !_session.IsGameOver);
+            _topBar.style.borderBottomColor = PlayerPalette.ForPlayerId(player.PlayerId);
+            _topBar.style.borderBottomWidth = 4;
+            _standings.Refresh(_session);
+            _howToPlay.SetPlayerLegend(PlayerLegend());
+            ReportFailure();
+            CheckTurnHandoff(player);
 
             RefreshShiftButton();
             RefreshProvincePanel();
@@ -881,6 +990,12 @@ namespace Presentation.Hud
 
         private void RefreshStatus()
         {
+            if (_endTurnArmedLeft > 0f)
+            {
+                _statusLabel.text = HudText.EndTurnConfirm(_session.CurrentPlayer.ActionPoints);
+                return;
+            }
+
             string failure = HudText.Command(_interaction.LastResult);
             if (failure.Length > 0)
             {
@@ -911,7 +1026,51 @@ namespace Presentation.Hud
         private void ShowVictory(PlayerProfile winner)
         {
             _victoryLabel.text = HudText.Victory(winner);
+            _victoryStandings.Refresh(_session);
+            _pauseMenu.Close();
             _victoryOverlay.style.display = DisplayStyle.Flex;
+            _victoryOverlay.BringToFront();
+            SoundBoard.Play(Sfx.Victory);
+        }
+
+        private void CheckTurnHandoff(PlayerProfile player)
+        {
+            if (player.PlayerId == _lastPlayerId) return;
+
+            bool firstTurn = _lastPlayerId < 0;
+            _lastPlayerId = player.PlayerId;
+            DisarmEndTurn();
+            if (_session.IsGameOver) return;
+
+            _handoff.Show(player, _session.TurnNumber, !_session.IsSetupComplete, () =>
+            {
+                SoundBoard.Play(Sfx.TurnStart);
+                if (firstTurn && !GameSettings.HasSeenHowToPlay)
+                {
+                    GameSettings.HasSeenHowToPlay = true;
+                    _howToPlay.Open();
+                }
+            });
+        }
+
+        private void ReportFailure()
+        {
+            var result = _interaction.LastResult;
+            if (result != ActionResult.Ok && result != _lastReportedResult) SoundBoard.Play(Sfx.Error);
+            _lastReportedResult = result;
+        }
+
+        private System.Collections.Generic.List<(string Label, Color Color)> PlayerLegend()
+        {
+            var players = StandingsView.SortedPlayers(_session);
+            players.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
+            var legend = new System.Collections.Generic.List<(string Label, Color Color)>(players.Count);
+            for (int i = 0; i < players.Count; i++)
+            {
+                legend.Add((HudText.Player(players[i]), PlayerPalette.ForPlayerId(players[i].PlayerId)));
+            }
+
+            return legend;
         }
 
         private void OnDestroy()

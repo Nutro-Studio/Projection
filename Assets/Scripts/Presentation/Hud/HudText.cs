@@ -48,7 +48,7 @@ namespace Presentation.Hud
         public static string UnitFilter(UnitType? filter) =>
             filter.HasValue ? $"Type: {UnitTypeName(filter.Value)}" : "Type: All";
 
-        public static string Owner(PlayerProfile owner) => owner == null ? "Neutral" : Player(owner);
+        public static string Owner(PlayerProfile owner) => owner == null ? "Owner: Neutral" : $"Owner: {Player(owner)}";
 
         public static string Units(int total, int movable) => $"Units: {total} (can move: {movable})";
 
@@ -292,6 +292,9 @@ namespace Presentation.Hud
         }
 
         public static string DiceTotal(int sum) => $"= {sum}";
+
+        public static string EndTurnConfirm(int actionPointsLeft) =>
+            $"You still have {actionPointsLeft} AP. Press Space or End turn again to finish your turn.";
 
         public static string BattleTitle(CombatReport report) => $"Battle for {report.ProvinceName}";
 

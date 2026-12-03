@@ -33,7 +33,7 @@ namespace Presentation.Map
             if (_interaction == null) return;
 
             var mouse = Mouse.current;
-            if (mouse != null)
+            if (mouse != null && !_hud.IsInputBlocked)
             {
                 Vector2 screenPos = mouse.position.ReadValue();
                 if (mouse.leftButton.wasPressedThisFrame)
@@ -59,9 +59,14 @@ namespace Presentation.Map
                 _hud.ConfirmOrEndTurn();
             }
 
+            if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+            {
+                _hud.ConfirmHandoff();
+            }
+
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
-                _interaction.CancelTargeting();
+                _hud.HandleEscape();
             }
         }
 

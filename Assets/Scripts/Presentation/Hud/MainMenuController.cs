@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Core.Combat;
+using Presentation.Audio;
 using Presentation.Config;
 using Presentation.Map;
 using UnityEngine;
@@ -44,6 +45,16 @@ namespace Presentation.Hud
         private TextField _seedInput;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void RegisterMainMenuHook()
+        {
+            // The scene is also reopened from the in-game menu, so attach on every load, not just the first.
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            EnsureAttachedInMainMenu();
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => EnsureAttachedInMainMenu();
+
         private static void EnsureAttachedInMainMenu()
         {
             if (SceneManager.GetActiveScene().name != MainMenuSceneName) return;
@@ -95,6 +106,14 @@ namespace Presentation.Hud
             var startBtn = root.Q<Button>("start-game-button");
 
             if (newGameBtn != null) newGameBtn.clicked += OpenPresetDialog;
+
+            var howToPlay = new HowToPlayPanel(root);
+            var settings = new SettingsPanel(root);
+            var howToPlayBtn = root.Q<Button>("how-to-play-button");
+            var settingsBtn = root.Q<Button>("settings-button");
+            if (howToPlayBtn != null) howToPlayBtn.clicked += () => howToPlay.Open();
+            if (settingsBtn != null) settingsBtn.clicked += () => settings.Open();
+            SoundBoard.AttachButtonClicks(root);
             if (quitBtn != null) quitBtn.clicked += QuitGame;
             if (_addPlayerButton != null) _addPlayerButton.clicked += AddPlayer;
             if (_fastButton != null) _fastButton.clicked += () => SelectSpeed(GameSpeed.Fast);

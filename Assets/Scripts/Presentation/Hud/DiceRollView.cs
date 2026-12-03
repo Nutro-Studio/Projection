@@ -1,5 +1,6 @@
 using System;
 using Core.Combat;
+using Presentation.Audio;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -98,6 +99,7 @@ namespace Presentation.Hud
             _summary.text = string.Empty;
             _continue.style.visibility = Visibility.Hidden;
             _overlay.style.display = DisplayStyle.Flex;
+            SoundBoard.Play(Sfx.Dice);
         }
 
         public void Tick(float deltaTime)
@@ -190,6 +192,7 @@ namespace Presentation.Hud
         {
             _phase = Phase.Settled;
             ResetRowOffsets();
+            SoundBoard.Play(_conversionReport != null ? Sfx.TurnStart : Sfx.Battle);
 
             GetRawData(out var rawAttackerRolls, out var rawDefenderRolls, out int rawAttackerSum, out int rawDefenderSum);
             bool swapped = rawDefenderSum > rawAttackerSum;
