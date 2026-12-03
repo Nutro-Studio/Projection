@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Core.Combat;
 using Core.Setup;
+using UnityEngine;
 
 namespace Presentation.Config
 {
@@ -56,8 +57,19 @@ namespace Presentation.Config
     {
         public const int MinPlayers = 2;
         public const int MaxPlayers = 8;
+        private const string ShowTutorialPrefKey = "Projection_ShowTutorial";
 
         public static GamePreset PendingPreset { get; set; }
+
+        public static bool ShowTutorial
+        {
+            get => PlayerPrefs.GetInt(ShowTutorialPrefKey, 1) == 1;
+            set
+            {
+                PlayerPrefs.SetInt(ShowTutorialPrefKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
 
         public static (int ActionPoints, int VictoryPoints) GetSpeedValues(GameSpeed speed) => speed switch
         {

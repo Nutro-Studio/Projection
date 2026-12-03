@@ -5,14 +5,26 @@
             <ui:Label text="PROJECTION" class="menu-title" />
             <ui:Label text="Asymmetric Continental Strategy" class="menu-subtitle" />
             <ui:Button name="new-game-button" text="New Game" class="action-button action-button--primary" focusable="false" />
+            <ui:Button name="options-button" text="Options" class="action-button" focusable="false" />
             <ui:Button name="quit-button" text="Quit" class="action-button" focusable="false" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="options-overlay" class="overlay">
+            <ui:VisualElement class="card card--light preset-card">
+                <ui:Label text="Options" class="card-title" />
+                <ui:Label text="Gameplay" class="section-label" />
+                <ui:Button name="tutorial-toggle-button" text="Faction Tutorial: ON" class="action-button action-button--primary" focusable="false" />
+                <ui:VisualElement class="footer-row">
+                    <ui:Button name="options-back-button" text="Back" class="action-button footer-button" focusable="false" />
+                </ui:VisualElement>
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="preset-overlay" class="overlay">
             <ui:VisualElement class="card card--light preset-card">
                 <ui:Label text="New Game Preset" class="card-title" />
 
-                <ui:Label text="Players &amp; Starting Factions (2-8)" class="section-label" />
+                <ui:Label text="Players &amp; Nations (2-8)" class="section-label" />
                 <ui:Label name="faction-caps-label" class="caps-label" />
                 <ui:ScrollView name="players-list" class="players-list" />
                 <ui:Button name="add-player-button" text="+ Add Player" class="action-button action-button--compact" focusable="false" />

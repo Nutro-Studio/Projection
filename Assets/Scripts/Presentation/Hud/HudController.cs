@@ -67,6 +67,17 @@ namespace Presentation.Hud
         private VisualElement _victoryOverlay;
         private Label _victoryLabel;
         private Button _victoryMenuButton;
+        private VisualElement _tutorialOverlay;
+        private Label _tutorialHeader;
+        private Label _tutorialStepTitle;
+        private Label _tutorialStepBody;
+        private Label _tutorialProgress;
+        private Button _tutorialPrevButton;
+        private Button _tutorialSkipButton;
+        private Button _tutorialNextButton;
+        private readonly HashSet<int> _shownTutorialPlayerIds = new();
+        private IReadOnlyList<TutorialStep> _activeTutorialSteps;
+        private int _tutorialStepIndex;
         private float _bannerLeft;
 
         public bool IsCurrentPlayerAi =>
@@ -109,6 +120,12 @@ namespace Presentation.Hud
         /// </summary>
         public void ConfirmOrEndTurn()
         {
+            if (_tutorialOverlay != null && _tutorialOverlay.style.display == DisplayStyle.Flex)
+            {
+                AdvanceTutorialStep();
+                return;
+            }
+
             if (_diceRoll.IsVisible)
             {
                 _diceRoll.Dismiss();
@@ -168,6 +185,14 @@ namespace Presentation.Hud
             _victoryOverlay = root.Q<VisualElement>("victory-overlay");
             _victoryLabel = root.Q<Label>("victory-label");
             _victoryMenuButton = root.Q<Button>("victory-menu-button");
+            _tutorialOverlay = root.Q<VisualElement>("tutorial-overlay");
+            _tutorialHeader = root.Q<Label>("tutorial-header");
+            _tutorialStepTitle = root.Q<Label>("tutorial-step-title");
+            _tutorialStepBody = root.Q<Label>("tutorial-step-body");
+            _tutorialProgress = root.Q<Label>("tutorial-progress");
+            _tutorialPrevButton = root.Q<Button>("tutorial-prev-button");
+            _tutorialSkipButton = root.Q<Button>("tutorial-skip-button");
+            _tutorialNextButton = root.Q<Button>("tutorial-next-button");
             _diceRoll = new DiceRollView(root);
 
             _factionShiftButton.clicked += _interaction.ToggleShiftDialog;
@@ -180,9 +205,13 @@ namespace Presentation.Hud
             _moveMoreButton.clicked += _interaction.IncreaseUnitsToMove;
             _endTurnButton.clicked += _interaction.EndTurn;
             if (_victoryMenuButton != null) _victoryMenuButton.clicked += ReturnToMainMenu;
+            if (_tutorialPrevButton != null) _tutorialPrevButton.clicked += PreviousTutorialStep;
+            if (_tutorialSkipButton != null) _tutorialSkipButton.clicked += CloseTutorial;
+            if (_tutorialNextButton != null) _tutorialNextButton.clicked += AdvanceTutorialStep;
 
             _banner.style.display = DisplayStyle.None;
             _victoryOverlay.style.display = DisplayStyle.None;
+            if (_tutorialOverlay != null) _tutorialOverlay.style.display = DisplayStyle.None;
             _shiftOverlay.style.display = DisplayStyle.None;
             _diplomacyOverlay.style.display = DisplayStyle.None;
             _unitPanel.style.display = DisplayStyle.None;
@@ -235,6 +264,7 @@ namespace Presentation.Hud
             RefreshShiftDialog();
             RefreshDiplomacyDialog();
             RefreshStatus();
+            MaybeShowTutorialForCurrentPlayer();
 
             if (_session.IsGameOver && _victoryOverlay.style.display != DisplayStyle.Flex)
             {
@@ -1258,6 +1288,79 @@ namespace Presentation.Hud
         {
             GameLaunchSettings.PendingPreset = null;
             SceneManager.LoadScene("MainMenu");
+        }
+
+        private void MaybeShowTutorialForCurrentPlayer()
+        {
+            if (_tutorialOverlay == null || _session == null || _session.IsGameOver) return;
+            if (!GameLaunchSettings.ShowTutorial || IsCurrentPlayerAi) return;
+
+            var player = _session.CurrentPlayer;
+            if (_shownTutorialPlayerIds.Contains(player.PlayerId)) return;
+
+            _shownTutorialPlayerIds.Add(player.PlayerId);
+            _activeTutorialSteps = FactionTutorialCatalog.GetSteps(player.Faction);
+            _tutorialStepIndex = 0;
+
+            if (_tutorialHeader != null)
+            {
+                _tutorialHeader.text = $"{HudText.NationName(player)} ({HudText.Faction(player.Faction)}) Guide";
+            }
+
+            _tutorialOverlay.style.display = DisplayStyle.Flex;
+            RefreshTutorialUi();
+        }
+
+        private void RefreshTutorialUi()
+        {
+            if (_activeTutorialSteps == null || _activeTutorialSteps.Count == 0)
+            {
+                CloseTutorial();
+                return;
+            }
+
+            var step = _activeTutorialSteps[_tutorialStepIndex];
+            if (_tutorialStepTitle != null) _tutorialStepTitle.text = step.Title;
+            if (_tutorialStepBody != null) _tutorialStepBody.text = step.Body;
+            if (_tutorialProgress != null) _tutorialProgress.text = $"Step {_tutorialStepIndex + 1} / {_activeTutorialSteps.Count}";
+
+            if (_tutorialPrevButton != null)
+            {
+                _tutorialPrevButton.SetEnabled(_tutorialStepIndex > 0);
+            }
+
+            if (_tutorialNextButton != null)
+            {
+                bool isLast = _tutorialStepIndex >= _activeTutorialSteps.Count - 1;
+                _tutorialNextButton.text = isLast ? "Done" : "Next";
+            }
+        }
+
+        private void PreviousTutorialStep()
+        {
+            if (_tutorialStepIndex <= 0) return;
+            _tutorialStepIndex--;
+            RefreshTutorialUi();
+        }
+
+        private void AdvanceTutorialStep()
+        {
+            if (_activeTutorialSteps == null || _tutorialStepIndex >= _activeTutorialSteps.Count - 1)
+            {
+                CloseTutorial();
+                return;
+            }
+
+            _tutorialStepIndex++;
+            RefreshTutorialUi();
+        }
+
+        private void CloseTutorial()
+        {
+            if (_tutorialOverlay != null)
+            {
+                _tutorialOverlay.style.display = DisplayStyle.None;
+            }
         }
 
         private void OnDestroy()

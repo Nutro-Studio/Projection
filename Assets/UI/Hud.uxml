@@ -103,5 +103,19 @@
                 <ui:Button name="victory-menu-button" text="Main Menu" class="action-button action-button--primary" focusable="false" />
             </ui:VisualElement>
         </ui:VisualElement>
+
+        <ui:VisualElement name="tutorial-overlay" class="layer overlay">
+            <ui:VisualElement class="card card--dark combat-card">
+                <ui:Label name="tutorial-header" class="card-title" />
+                <ui:Label name="tutorial-step-title" class="section-label" />
+                <ui:Label name="tutorial-step-body" class="card-text" />
+                <ui:Label name="tutorial-progress" class="card-text" />
+                <ui:VisualElement class="split-row">
+                    <ui:Button name="tutorial-prev-button" text="Previous" class="action-button" focusable="false" />
+                    <ui:Button name="tutorial-skip-button" text="Close" class="action-button" focusable="false" />
+                    <ui:Button name="tutorial-next-button" text="Next" class="action-button action-button--primary" focusable="false" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

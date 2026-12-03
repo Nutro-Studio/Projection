@@ -36,6 +36,8 @@ namespace Presentation.Hud
         private int _mapSeed;
 
         private VisualElement _presetOverlay;
+        private VisualElement _optionsOverlay;
+        private Button _tutorialToggleButton;
         private Label _factionCapsLabel;
         private ScrollView _playersList;
         private Button _addPlayerButton;
@@ -97,8 +99,12 @@ namespace Presentation.Hud
             _mapSeed = new System.Random().Next(1, 9999999);
 
             var newGameBtn = root.Q<Button>("new-game-button");
+            var optionsBtn = root.Q<Button>("options-button");
             var quitBtn = root.Q<Button>("quit-button");
             _presetOverlay = root.Q<VisualElement>("preset-overlay");
+            _optionsOverlay = root.Q<VisualElement>("options-overlay");
+            _tutorialToggleButton = root.Q<Button>("tutorial-toggle-button");
+            var optionsBackBtn = root.Q<Button>("options-back-button");
             _factionCapsLabel = root.Q<Label>("faction-caps-label");
             _playersList = root.Q<ScrollView>("players-list");
             _addPlayerButton = root.Q<Button>("add-player-button");
@@ -112,6 +118,9 @@ namespace Presentation.Hud
             var startBtn = root.Q<Button>("start-game-button");
 
             if (newGameBtn != null) newGameBtn.clicked += OpenPresetDialog;
+            if (optionsBtn != null) optionsBtn.clicked += OpenOptionsDialog;
+            if (_tutorialToggleButton != null) _tutorialToggleButton.clicked += ToggleTutorial;
+            if (optionsBackBtn != null) optionsBackBtn.clicked += CloseOptionsDialog;
             if (quitBtn != null) quitBtn.clicked += QuitGame;
             if (_addPlayerButton != null) _addPlayerButton.clicked += AddPlayer;
             if (_fastButton != null) _fastButton.clicked += () => SelectSpeed(GameSpeed.Fast);
@@ -131,7 +140,44 @@ namespace Presentation.Hud
                 _presetOverlay.style.display = DisplayStyle.None;
             }
 
+            if (_optionsOverlay != null)
+            {
+                _optionsOverlay.style.display = DisplayStyle.None;
+            }
+
+            RefreshTutorialToggleUi();
             RefreshPresetUi();
+        }
+
+        private void OpenOptionsDialog()
+        {
+            RefreshTutorialToggleUi();
+            if (_optionsOverlay != null)
+            {
+                _optionsOverlay.style.display = DisplayStyle.Flex;
+            }
+        }
+
+        private void CloseOptionsDialog()
+        {
+            if (_optionsOverlay != null)
+            {
+                _optionsOverlay.style.display = DisplayStyle.None;
+            }
+        }
+
+        private void ToggleTutorial()
+        {
+            GameLaunchSettings.ShowTutorial = !GameLaunchSettings.ShowTutorial;
+            RefreshTutorialToggleUi();
+        }
+
+        private void RefreshTutorialToggleUi()
+        {
+            if (_tutorialToggleButton == null) return;
+            bool enabled = GameLaunchSettings.ShowTutorial;
+            _tutorialToggleButton.text = enabled ? "Faction Tutorial: ON" : "Faction Tutorial: OFF";
+            _tutorialToggleButton.EnableInClassList("action-button--primary", enabled);
         }
 
         private void OpenPresetDialog()
