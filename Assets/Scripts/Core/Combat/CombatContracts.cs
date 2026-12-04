@@ -24,14 +24,18 @@ namespace Core.Combat
         UnitType Type,
         int CurrentHp,
         int MaxHp,
-        bool HasActed = false
+        bool HasActed = false,
+        int RemainingLevyTurns = -1,
+        int OriginalOwnerPlayerId = -1
     );
 
     public record CombatContext(
         IReadOnlyList<UnitInstance> Attackers,
         IReadOnlyList<UnitInstance> Defenders,
         bool DefenderHasFort,
-        bool DefenderReceivesFortBonus
+        bool DefenderReceivesFortBonus,
+        bool DefenderDealsNoDamage = false,
+        int DefenderAdjacentFortCount = 0
     );
 
     public record CombatResult(

@@ -1,0 +1,289 @@
+/*
+ * Civilization V-inspired Main Menu stylesheet.
+ * Inherits core palette, cards, and buttons from Modal.uss.
+ */
+
+.menu-root {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: center;
+    background-color: rgb(8, 14, 19);
+    background-image: url("../../Art/Menu/menu_background.jpg");
+    -unity-background-scale-mode: scale-and-crop;
+    font-size: 15px;
+    color: var(--civ-text);
+}
+
+/* Title block above the menu, in the spirit of a strategy game title screen */
+
+.menu-title-block {
+    align-items: center;
+    margin-bottom: 34px;
+}
+
+.menu-title {
+    padding: 0;
+    font-size: 62px;
+    letter-spacing: 12px;
+    -unity-font-style: bold;
+    color: var(--civ-gold-bright);
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgb(32, 20, 6);
+    text-shadow: 0 4px 10px rgba(0, 0, 0, 0.85);
+}
+
+.menu-subtitle {
+    margin-top: 6px;
+    padding: 0;
+    font-size: 16px;
+    letter-spacing: 3px;
+    color: var(--civ-text);
+    -unity-text-align: middle-center;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.main-card {
+    width: 320px;
+    padding: 18px 22px 22px 22px;
+    align-items: stretch;
+}
+
+.main-card .menu-button {
+    height: 48px;
+    margin-top: 10px;
+    font-size: 18px;
+    letter-spacing: 1px;
+}
+
+.menu-footer {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    bottom: 16px;
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.menu-footer-text {
+    padding: 0;
+    font-size: 13px;
+    color: rgba(214, 206, 188, 0.7);
+}
+
+.overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(4, 10, 16, 0.72);
+}
+
+/* Options */
+
+.options-card {
+    width: 420px;
+}
+
+.footer-button--wide {
+    width: 100%;
+}
+
+/* New game: players on the left, game options on the right */
+
+.preset-card {
+    width: 940px;
+    max-width: 96%;
+    max-height: 94%;
+}
+
+.preset-columns {
+    flex-direction: row;
+    flex-shrink: 1;
+}
+
+.preset-column--players {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 22px;
+}
+
+.preset-column--options {
+    width: 300px;
+    padding-left: 22px;
+    border-left-width: 1px;
+    border-color: var(--civ-gold-dim);
+}
+
+.caps-label {
+    margin: 0 0 8px 0;
+    padding: 0;
+    font-size: 13px;
+    color: var(--civ-text-muted);
+}
+
+.players-list {
+    max-height: 300px;
+    padding: 4px;
+    background-color: var(--civ-bg-inset);
+    border-width: 1px;
+    border-color: var(--civ-gold-hairline);
+    border-radius: 3px;
+}
+
+.player-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 6px;
+    margin-bottom: 4px;
+    background-color: rgba(255, 255, 255, 0.03);
+    border-left-width: 3px;
+    border-color: var(--civ-gold-dim);
+    border-radius: 3px;
+}
+
+.player-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: 2px;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.player-name {
+    width: 80px;
+    padding: 0;
+    color: rgb(238, 232, 216);
+    -unity-font-style: bold;
+}
+
+.modal-card .player-control-btn {
+    width: 80px;
+    margin-top: 0;
+    margin-right: 6px;
+    flex-shrink: 0;
+}
+
+.modal-card .player-faction-btn {
+    flex-grow: 1;
+    margin-top: 0;
+    margin-right: 6px;
+    -unity-text-align: middle-left;
+}
+
+.player-remove-btn {
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0 0 2px 0;
+    background-image: none;
+    background-color: var(--civ-danger);
+    border-width: 1px;
+    border-color: var(--civ-danger-border);
+    border-radius: 3px;
+    color: rgb(255, 236, 228);
+    font-size: 18px;
+    -unity-font-style: bold;
+}
+
+.player-remove-btn:hover {
+    background-color: var(--civ-danger-hover);
+}
+
+.player-remove-btn:disabled {
+    background-color: rgba(60, 40, 40, 0.5);
+    border-color: rgba(150, 110, 100, 0.3);
+    color: rgb(150, 130, 126);
+}
+
+.speed-row {
+    flex-direction: column;
+}
+
+.modal-card .speed-button {
+    margin-top: 6px;
+    -unity-text-align: middle-left;
+}
+
+.seed-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.seed-input {
+    flex-grow: 1;
+    margin: 0 8px 0 0;
+}
+
+.seed-input > .unity-text-field__input {
+    min-height: 32px;
+    padding: 0 8px;
+    background-color: var(--civ-bg-inset);
+    border-color: var(--civ-gold-dim);
+    border-radius: 3px;
+    color: var(--civ-text);
+    font-size: 15px;
+}
+
+.modal-card .seed-random-button {
+    width: 110px;
+    margin-top: 0;
+}
+
+.footer-button {
+    width: 48%;
+    margin-top: 0;
+}
+
+/* Loading overlay */
+
+.loading-overlay {
+    background-color: rgba(4, 10, 16, 0.88);
+}
+
+.loading-card {
+    width: 440px;
+    max-width: 92%;
+    align-items: center;
+    padding: 28px 28px 24px 28px;
+}
+
+.loading-spinner {
+    font-size: 40px;
+    color: var(--civ-gold-bright);
+    -unity-text-align: middle-center;
+    margin-bottom: 10px;
+    padding: 0;
+}
+
+.loading-title {
+    -unity-text-align: middle-center;
+    font-size: 20px;
+    letter-spacing: 2px;
+}
+
+.loading-status {
+    -unity-text-align: middle-center;
+    margin-bottom: 16px;
+}
+
+.loading-bar-track {
+    width: 100%;
+    height: 10px;
+    background-color: var(--civ-bg-inset);
+    border-width: 1px;
+    border-color: var(--civ-gold-dim);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.loading-bar-fill {
+    width: 0%;
+    height: 100%;
+    background-color: var(--civ-gold-bright);
+    border-radius: 2px;
+}

@@ -73,7 +73,8 @@ namespace Tests.Editor
             };
             var player = new PlayerProfile(1, FactionType.Guerrillas, Gold: 8, VictoryPoints: 30, insurgentUnits);
 
-            Assert.IsTrue(_director.CanTriggerAscension(player, rebelProvinces: 5));
+            Assert.IsFalse(_director.CanTriggerAscension(player, rebelProvinces: 5, activeRebellionProvinces: 2));
+            Assert.IsTrue(_director.CanTriggerAscension(player, rebelProvinces: 5, activeRebellionProvinces: 3));
 
             var result = _director.ExecuteAscension(player, FactionType.Militants);
 

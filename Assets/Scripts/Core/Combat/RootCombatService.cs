@@ -30,22 +30,25 @@ namespace Core.Combat
             int attackerAssigned = Math.Max(rollSumA, rollSumB);
             int defenderAssigned = Math.Min(rollSumA, rollSumB);
 
-            // 3. Root Cap Rule: Hits cannot exceed surviving unit count
+            // 3. Root Cap Rule: Hits cannot exceed surviving unit count (non-combatants deal 0 damage)
             int attackerEffectiveHits = Math.Min(attackerAssigned, context.Attackers.Count);
-            int defenderEffectiveHits = Math.Min(defenderAssigned, context.Defenders.Count);
+            int defenderEffectiveHits = context.DefenderDealsNoDamage
+                ? 0
+                : Math.Min(defenderAssigned, context.Defenders.Count);
 
-            // 4. Resolve Fortification Armor (+1 HP)
+            // 4. Resolve Fortification Armor (+1 HP + 0.5 per adjacent owned fort, rounded down, capped at 3 HP total)
             bool fortArmorActive = context.DefenderHasFort && context.DefenderReceivesFortBonus;
+            int fortArmorBonus = fortArmorActive ? Math.Min(2, 1 + (Math.Max(0, context.DefenderAdjacentFortCount) / 2)) : 0;
             var (survivingDefenders, defenderCasualties) = ApplyHitsToArmy(
                 context.Defenders,
                 attackerEffectiveHits,
-                hasFortArmor: fortArmorActive
+                fortArmorBonus: fortArmorBonus
             );
 
             var (survivingAttackers, attackerCasualties) = ApplyHitsToArmy(
                 context.Attackers,
                 defenderEffectiveHits,
-                hasFortArmor: false
+                fortArmorBonus: 0
             );
 
             // 5. Casualties & Retreat:
@@ -74,7 +77,7 @@ namespace Core.Combat
         private static (List<UnitInstance> SurvivingUnits, int Casualties) ApplyHitsToArmy(
             IReadOnlyList<UnitInstance> units,
             int incomingHits,
-            bool hasFortArmor)
+            int fortArmorBonus)
         {
             int count = units.Count;
             int hitsLeft = incomingHits;
@@ -85,8 +88,8 @@ namespace Core.Combat
             for (int i = 0; i < count; i++)
             {
                 var unit = units[i];
-                int maxHp = hasFortArmor ? 2 : unit.MaxHp;
-                int currentHp = hasFortArmor ? 2 : unit.CurrentHp;
+                int maxHp = fortArmorBonus > 0 ? 1 + fortArmorBonus : unit.MaxHp;
+                int currentHp = fortArmorBonus > 0 ? 1 + fortArmorBonus : unit.CurrentHp;
 
                 if (hitsLeft > 0)
                 {

@@ -1,9 +1,38 @@
-﻿namespace Core.Simulation
+﻿using System.Collections.Generic;
+using Core.Combat;
+
+namespace Core.Simulation
 {
+    public sealed record UnitMovementReport(int PlayerId, UnitType PrimaryUnitType, IReadOnlyList<int> Path);
+
+    public enum SetupPhase
+    {
+        MilitantCapital,
+        ZealotCapital,
+        GuerrillaCell,
+        GuildTradingPost,
+        GuildTrader,
+        Completed
+    }
+
+    public enum GuildRecoveryMode
+    {
+        None,
+        PlaceTradingPost,
+        PlaceTrader,
+        DescendToGuerrillaCells,
+        PlaceFreeChurch,
+        PlaceFreeFort,
+        PlaceFreeRebellionCell,
+        PlaceFreeGuerrillaUnit
+    }
+
     public enum ActionResult
     {
         Ok,
         GameOver,
+        SetupInProgress,
+        InvalidSetupTarget,
         NotYourProvince,
         NoUnits,
         NotEnoughGold,
@@ -27,6 +56,21 @@
         TraderCapReached,
         TargetEmbargoed,
         NotEmbargoed,
-        CaravanAlreadyAssigned
+        CaravanAlreadyAssigned,
+        TraderEscorted,
+        AdjacentTradingPost,
+        NeutralProvince,
+        NoReligiousPresence,
+        RebellionCellLimitReached,
+        BordersClosed,
+        InvalidDiplomacyTarget,
+        OpenBordersActive,
+        NotAtWar,
+        AlreadyAtWar,
+        AlreadyOpenBorders,
+        NoOpenBorders,
+        DiplomacyCooldownActive,
+        EmbargoTooEarly,
+        MartialLawCooldownActive
     }
 }
