@@ -7,46 +7,67 @@
     flex-grow: 1;
     align-items: center;
     justify-content: center;
-    background-color: rgb(22, 46, 58);
+    background-color: rgb(8, 18, 28);
+    background-image: url("../../Art/Menu/menu_background.jpg");
+    -unity-background-scale-mode: scale-and-crop;
     font-size: 16px;
 }
 
-.card {
-    padding: 22px 26px;
-    -unity-slice-left: 14;
-    -unity-slice-right: 14;
-    -unity-slice-top: 14;
-    -unity-slice-bottom: 14;
-}
+/* Title block above the menu, in the spirit of a strategy game title screen */
 
-.card--dark {
-    background-image: url("../../Art/Kenney/UI/panel_brown.png");
-    color: var(--cream);
-}
-
-.card--light {
-    background-image: url("../../Art/Kenney/UI/panel_beige.png");
-    color: var(--ink);
-}
-
-.main-card {
-    width: 380px;
-    align-items: stretch;
+.menu-title-block {
+    align-items: center;
+    margin-bottom: 34px;
 }
 
 .menu-title {
-    font-size: 36px;
+    padding: 0;
+    font-size: 64px;
+    letter-spacing: 10px;
+    color: rgb(255, 214, 120);
     -unity-font-definition: url("../../Art/Kenney/Fonts/KenneyFuture.ttf");
     -unity-text-align: middle-center;
-    color: rgb(255, 214, 92);
-    margin-bottom: 6px;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgb(60, 36, 10);
+    text-shadow: 0 4px 8px rgba(0, 0, 0, 0.75);
 }
 
 .menu-subtitle {
-    font-size: 15px;
+    margin-top: 6px;
+    padding: 0;
+    font-size: 17px;
+    letter-spacing: 3px;
+    color: rgb(214, 206, 188);
     -unity-text-align: middle-center;
-    color: var(--cream);
-    margin-bottom: 16px;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.main-card {
+    width: 320px;
+    padding: 18px 22px 22px 22px;
+    align-items: stretch;
+}
+
+.main-card .menu-button {
+    height: 48px;
+    margin-top: 10px;
+    font-size: 18px;
+    letter-spacing: 1px;
+}
+
+.menu-footer {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    bottom: 16px;
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.menu-footer-text {
+    padding: 0;
+    font-size: 13px;
+    color: rgba(214, 206, 188, 0.7);
 }
 
 .overlay {
@@ -57,115 +78,132 @@
     bottom: 0;
     align-items: center;
     justify-content: center;
-    background-color: rgba(10, 12, 16, 0.72);
+    background-color: rgba(4, 10, 16, 0.72);
 }
+
+/* Options */
+
+.options-card {
+    width: 420px;
+}
+
+.footer-button--wide {
+    width: 100%;
+}
+
+/* New game: players on the left, game options on the right */
 
 .preset-card {
-    width: 560px;
-    max-height: 92%;
+    width: 940px;
+    max-width: 96%;
+    max-height: 94%;
 }
 
-.card-title {
-    margin-bottom: 10px;
-    padding: 0;
-    font-size: 24px;
-    -unity-font-definition: url("../../Art/Kenney/Fonts/KenneyFuture.ttf");
-    color: var(--ink);
+.preset-columns {
+    flex-direction: row;
+    flex-shrink: 1;
 }
 
-.section-label {
-    margin-top: 10px;
-    margin-bottom: 4px;
-    padding: 0;
-    font-size: 15px;
-    -unity-font-style: bold;
-    color: var(--ink);
+.preset-column--players {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 22px;
+}
+
+.preset-column--options {
+    width: 300px;
+    padding-left: 22px;
+    border-left-width: 1px;
+    border-color: rgba(214, 170, 82, 0.3);
 }
 
 .caps-label {
-    margin-bottom: 6px;
+    margin: 0 0 8px 0;
     padding: 0;
     font-size: 13px;
-    color: rgb(96, 68, 42);
+    color: rgb(168, 180, 186);
 }
 
 .players-list {
-    max-height: 220px;
-    padding: 6px;
-    background-color: rgba(58, 38, 22, 0.08);
-    border-radius: 6px;
+    max-height: 300px;
+    padding: 4px;
+    background-color: rgba(0, 0, 0, 0.22);
+    border-radius: 4px;
 }
 
 .player-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 5px;
+    padding: 4px 6px;
+    margin-bottom: 4px;
+    background-color: rgba(255, 255, 255, 0.04);
+    border-left-width: 3px;
+    border-color: rgba(214, 170, 82, 0.45);
+    border-radius: 3px;
 }
 
 .player-dot {
-    width: 14px;
-    height: 14px;
-    border-radius: 7px;
-    margin-right: 8px;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: 2px;
+    margin-right: 10px;
     flex-shrink: 0;
 }
 
 .player-name {
-    width: 90px;
+    width: 80px;
     padding: 0;
-    color: var(--ink);
+    color: rgb(238, 232, 216);
     -unity-font-style: bold;
 }
 
-.player-control-btn {
-    width: 74px;
+.modal-card .player-control-btn {
+    width: 80px;
     margin-top: 0;
     margin-right: 6px;
     flex-shrink: 0;
 }
 
-.player-faction-btn {
+.modal-card .player-faction-btn {
     flex-grow: 1;
     margin-top: 0;
     margin-right: 6px;
+    -unity-text-align: middle-left;
 }
 
 .player-remove-btn {
     width: 32px;
     height: 32px;
     margin: 0;
-    padding: 0 0 3px 0;
-    border-width: 0;
-    background-color: rgba(0, 0, 0, 0);
-    background-image: url("../../Art/Kenney/UI/buttonLong_beige.png");
-    -unity-slice-left: 12;
-    -unity-slice-right: 12;
-    -unity-slice-top: 12;
-    -unity-slice-bottom: 14;
-    color: var(--ink);
+    padding: 0 0 2px 0;
+    background-image: none;
+    background-color: rgba(112, 34, 30, 0.85);
+    border-width: 1px;
+    border-color: rgba(222, 104, 88, 0.7);
+    border-radius: 4px;
+    color: rgb(255, 236, 228);
     font-size: 18px;
     -unity-font-style: bold;
 }
 
+.player-remove-btn:hover {
+    background-color: rgb(146, 44, 38);
+}
+
 .player-remove-btn:disabled {
-    background-image: url("../../Art/Kenney/UI/buttonLong_grey.png");
-    -unity-background-image-tint-color: rgb(165, 160, 150);
-    color: rgb(62, 58, 52);
+    background-color: rgba(60, 40, 40, 0.5);
+    border-color: rgba(150, 110, 100, 0.3);
+    color: rgb(150, 130, 126);
 }
 
 .speed-row {
-    flex-direction: row;
-    justify-content: space-between;
+    flex-direction: column;
 }
 
-.speed-button {
-    flex-grow: 1;
-    margin-right: 6px;
-    font-size: 13px;
-}
-
-.speed-button--last {
-    margin-right: 0;
+.modal-card .speed-button {
+    margin-top: 6px;
+    -unity-text-align: middle-left;
 }
 
 .seed-row {
@@ -175,24 +213,30 @@
 
 .seed-input {
     flex-grow: 1;
-    margin-right: 8px;
+    margin: 0 8px 0 0;
 }
 
-.seed-random-button {
-    width: 120px;
+.seed-input > .unity-text-field__input {
+    min-height: 32px;
+    padding: 0 8px;
+    background-color: rgba(0, 0, 0, 0.35);
+    border-color: rgba(214, 170, 82, 0.5);
+    border-radius: 4px;
+    color: rgb(238, 232, 216);
+    font-size: 15px;
+}
+
+.modal-card .seed-random-button {
+    width: 110px;
     margin-top: 0;
-}
-
-.footer-row {
-    flex-direction: row;
-    justify-content: space-between;
-    margin-top: 14px;
 }
 
 .footer-button {
     width: 48%;
     margin-top: 0;
 }
+
+/* Kenney button look, kept for anything outside a modal card */
 
 .action-button {
     height: 42px;
@@ -215,26 +259,8 @@
     font-size: 14px;
 }
 
-.action-button:hover {
-    -unity-background-image-tint-color: rgb(255, 250, 235);
-}
-
-.action-button:active {
-    background-image: url("../../Art/Kenney/UI/buttonLong_beige_pressed.png");
-}
-
 .action-button:disabled {
     background-image: url("../../Art/Kenney/UI/buttonLong_grey.png");
-    -unity-background-image-tint-color: rgb(165, 160, 150);
     color: rgb(62, 58, 52);
     opacity: 1;
-}
-
-.action-button--primary {
-    -unity-background-image-tint-color: rgb(255, 196, 84);
-    -unity-font-style: bold;
-}
-
-.action-button--primary:hover {
-    -unity-background-image-tint-color: rgb(255, 214, 120);
 }

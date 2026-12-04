@@ -1,0 +1,170 @@
+/*
+ * Shared look for full-screen menus and modal dialogs (main menu, new game, options, diplomacy, revolution,
+ * tutorial, victory): dark translucent card with a gold trim, gold display titles and dark buttons.
+ * Buttons created from code inside a .modal-card pick this style up through the descendant selectors below.
+ */
+
+:root {
+    --modal-bg: rgba(12, 24, 34, 0.94);
+    --modal-gold: rgb(214, 170, 82);
+    --modal-gold-bright: rgb(255, 214, 120);
+    --modal-text: rgb(238, 232, 216);
+    --modal-muted: rgb(168, 180, 186);
+}
+
+.modal-card {
+    padding: 22px 26px;
+    background-color: var(--modal-bg);
+    background-image: none;
+    border-width: 2px;
+    border-color: var(--modal-gold);
+    border-radius: 6px;
+    color: var(--modal-text);
+}
+
+.modal-title {
+    margin: 0 0 4px 0;
+    padding: 0;
+    font-size: 26px;
+    letter-spacing: 2px;
+    color: var(--modal-gold-bright);
+    -unity-font-definition: url("../Art/Kenney/Fonts/KenneyFuture.ttf");
+}
+
+.modal-subtitle {
+    margin: 0 0 12px 0;
+    padding: 0 0 10px 0;
+    border-bottom-width: 1px;
+    border-color: rgba(214, 170, 82, 0.35);
+    color: var(--modal-muted);
+    font-size: 14px;
+    white-space: normal;
+}
+
+.modal-section {
+    margin: 12px 0 6px 0;
+    padding: 0;
+    color: var(--modal-gold);
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+}
+
+.modal-text {
+    margin: 0 0 6px 0;
+    padding: 0;
+    color: var(--modal-text);
+    white-space: normal;
+}
+
+.modal-hint {
+    margin: 8px 0;
+    padding: 0;
+    color: var(--modal-muted);
+    font-size: 14px;
+    -unity-font-style: italic;
+    white-space: normal;
+}
+
+.modal-card .card-title {
+    color: var(--modal-gold-bright);
+    letter-spacing: 2px;
+}
+
+.modal-card .card-text,
+.modal-card .section-label {
+    color: var(--modal-text);
+}
+
+.modal-card .section-label {
+    color: var(--modal-gold);
+    letter-spacing: 1px;
+}
+
+/* Buttons inside modal dialogs */
+
+.modal-card .action-button {
+    height: 38px;
+    margin: 6px 0 0 0;
+    padding: 0 12px;
+    background-image: none;
+    background-color: rgb(32, 52, 66);
+    border-width: 1px;
+    border-color: rgba(214, 170, 82, 0.5);
+    border-radius: 4px;
+    color: var(--modal-text);
+    font-size: 15px;
+}
+
+.modal-card .action-button--compact {
+    height: 32px;
+    font-size: 14px;
+}
+
+.modal-card .action-button:hover {
+    background-image: none;
+    background-color: rgb(48, 76, 94);
+    border-color: var(--modal-gold-bright);
+    color: rgb(255, 255, 255);
+}
+
+.modal-card .action-button:active {
+    background-image: none;
+    background-color: rgb(22, 38, 50);
+}
+
+.modal-card .action-button:disabled {
+    background-image: none;
+    background-color: rgba(30, 40, 48, 0.7);
+    border-color: rgba(140, 140, 140, 0.25);
+    color: rgb(126, 136, 142);
+    opacity: 1;
+}
+
+.modal-card .action-button--primary {
+    background-image: none;
+    background-color: rgb(178, 130, 42);
+    border-color: var(--modal-gold-bright);
+    color: rgb(28, 18, 8);
+    -unity-font-style: bold;
+}
+
+.modal-card .action-button--primary:hover {
+    background-image: none;
+    background-color: rgb(210, 158, 58);
+    color: rgb(20, 12, 4);
+}
+
+.modal-card .action-button--danger {
+    background-image: none;
+    background-color: rgb(112, 34, 30);
+    border-color: rgb(222, 104, 88);
+    color: rgb(255, 236, 228);
+}
+
+.modal-card .action-button--danger:hover {
+    background-image: none;
+    background-color: rgb(146, 44, 38);
+    border-color: rgb(255, 140, 120);
+}
+
+.modal-card .action-button--danger:disabled {
+    background-image: none;
+    background-color: rgba(70, 30, 28, 0.55);
+    border-color: rgba(200, 100, 90, 0.25);
+    color: rgb(150, 120, 116);
+}
+
+.modal-footer {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top-width: 1px;
+    border-color: rgba(214, 170, 82, 0.35);
+}
+
+.modal-footer .action-button {
+    width: 48%;
+    margin-top: 0;
+}

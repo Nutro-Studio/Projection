@@ -1,4 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="Modal.uss" />
     <Style src="Hud.uss" />
     <ui:VisualElement name="hud-root" class="hud-root" picking-mode="Ignore">
         <ui:VisualElement name="top-bar" class="top-bar">
@@ -55,28 +56,36 @@
         </ui:VisualElement>
 
         <ui:VisualElement name="shift-overlay" class="layer overlay">
-            <ui:VisualElement class="card card--dark shift-card">
-                <ui:Label name="shift-title" text="Revolution" class="card-title" />
-                <ui:Label name="shift-subtitle" class="card-text" />
+            <ui:VisualElement class="modal-card shift-card">
+                <ui:Label name="shift-title" text="Revolution" class="modal-title" />
+                <ui:Label name="shift-subtitle" class="modal-subtitle" />
                 <ui:VisualElement name="shift-actions-container" class="actions-container" />
-                <ui:Button name="shift-close-button" text="Close" class="action-button" focusable="false" />
+                <ui:Button name="shift-close-button" text="Close" class="action-button modal-close-button" focusable="false" />
             </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="diplomacy-overlay" class="layer overlay">
-            <ui:VisualElement class="card card--dark shift-card diplomacy-card">
-                <ui:Label name="diplomacy-title" text="Diplomacy" class="card-title" />
-                <ui:Label name="diplomacy-subtitle" class="card-text" />
-                <ui:ScrollView name="diplomacy-scroll" class="diplomacy-scroll">
-                    <ui:VisualElement name="diplomacy-actions-container" class="actions-container" />
-                </ui:ScrollView>
-                <ui:Button name="diplomacy-close-button" text="Close" class="action-button" focusable="false" />
+            <ui:VisualElement class="modal-card diplomacy-card">
+                <ui:Label name="diplomacy-title" text="Diplomacy" class="modal-title" />
+                <ui:Label name="diplomacy-subtitle" class="modal-subtitle" />
+                <ui:VisualElement class="diplomacy-body">
+                    <ui:VisualElement class="diplomacy-nations-pane">
+                        <ui:Label text="NATIONS" class="modal-section" />
+                        <ui:ScrollView name="diplomacy-scroll" class="diplomacy-scroll">
+                            <ui:VisualElement name="diplomacy-nation-list" />
+                        </ui:ScrollView>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="diplomacy-detail" class="diplomacy-detail-pane">
+                        <ui:VisualElement name="diplomacy-actions-container" class="actions-container" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Button name="diplomacy-close-button" text="Close" class="action-button modal-close-button" focusable="false" />
             </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="combat-overlay" class="layer overlay">
-            <ui:VisualElement class="card card--dark combat-card">
-                <ui:Label name="combat-title" class="card-title" />
+            <ui:VisualElement class="modal-card combat-card">
+                <ui:Label name="combat-title" class="modal-title" />
                 <ui:VisualElement class="dice-row">
                     <ui:Label text="Attacker" class="dice-side" />
                     <ui:Label name="attacker-die-1" class="die" />
@@ -97,20 +106,20 @@
         </ui:VisualElement>
 
         <ui:VisualElement name="victory-overlay" class="layer overlay">
-            <ui:VisualElement class="card card--dark combat-card">
-                <ui:Label text="Victory" class="card-title" />
+            <ui:VisualElement class="modal-card victory-card">
+                <ui:Label text="Victory" class="modal-title victory-title" />
                 <ui:Label name="victory-label" class="card-text" />
                 <ui:Button name="victory-menu-button" text="Main Menu" class="action-button action-button--primary" focusable="false" />
             </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="tutorial-overlay" class="layer overlay">
-            <ui:VisualElement class="card card--dark combat-card">
-                <ui:Label name="tutorial-header" class="card-title" />
-                <ui:Label name="tutorial-step-title" class="section-label" />
-                <ui:Label name="tutorial-step-body" class="card-text" />
-                <ui:Label name="tutorial-progress" class="card-text" />
-                <ui:VisualElement class="split-row">
+            <ui:VisualElement class="modal-card tutorial-card">
+                <ui:Label name="tutorial-header" class="modal-title" />
+                <ui:Label name="tutorial-step-title" class="modal-section" />
+                <ui:Label name="tutorial-step-body" class="modal-text tutorial-body" />
+                <ui:Label name="tutorial-progress" class="modal-hint" />
+                <ui:VisualElement class="modal-footer tutorial-footer">
                     <ui:Button name="tutorial-prev-button" text="Previous" class="action-button" focusable="false" />
                     <ui:Button name="tutorial-skip-button" text="Close" class="action-button" focusable="false" />
                     <ui:Button name="tutorial-next-button" text="Next" class="action-button action-button--primary" focusable="false" />

@@ -60,6 +60,7 @@ namespace Presentation.Hud
         private VisualElement _diplomacyOverlay;
         private Label _diplomacySubtitle;
         private VisualElement _diplomacyActionsContainer;
+        private VisualElement _diplomacyNationList;
         private Button _diplomacyCloseButton;
         private Button _endTurnButton;
         private Label _statusLabel;
@@ -177,6 +178,7 @@ namespace Presentation.Hud
             _diplomacyOverlay = root.Q<VisualElement>("diplomacy-overlay");
             _diplomacySubtitle = root.Q<Label>("diplomacy-subtitle");
             _diplomacyActionsContainer = root.Q<VisualElement>("diplomacy-actions-container");
+            _diplomacyNationList = root.Q<VisualElement>("diplomacy-nation-list") ?? _diplomacyActionsContainer;
             _diplomacyCloseButton = root.Q<Button>("diplomacy-close-button");
 
             _endTurnButton = root.Q<Button>("end-turn-button");
@@ -902,12 +904,11 @@ namespace Presentation.Hud
             var actor = _session.CurrentPlayer;
             _diplomacySubtitle.text = $"Diplomacy — {HudText.NationName(actor)} | Turn {_session.TurnNumber}";
             _diplomacyActionsContainer.Clear();
+            if (_diplomacyNationList != _diplomacyActionsContainer) _diplomacyNationList.Clear();
 
             if (actor.Faction == FactionType.Guerrillas)
             {
-                var exemptLabel = new Label("Guerrilla factions are unaffected by diplomacy.");
-                exemptLabel.AddToClassList("card-text");
-                _diplomacyActionsContainer.Add(exemptLabel);
+                AddDiplomacyHint("Guerrilla factions are unaffected by diplomacy.");
                 return;
             }
 
@@ -915,19 +916,31 @@ namespace Presentation.Hud
             if (selectedTargetId != HudInteraction.NoDiplomacyTarget)
             {
                 var target = _session.GetPlayer(selectedTargetId);
-                if (target != null && target.PlayerId != actor.PlayerId && target.Faction != FactionType.Guerrillas)
+                if (target == null || target.PlayerId == actor.PlayerId || target.Faction == FactionType.Guerrillas)
                 {
-                    BuildDiplomacyPlayerActions(actor, target);
+                    _interaction.ClearDiplomacyTarget();
                     return;
                 }
-
-                _interaction.ClearDiplomacyTarget();
             }
 
-            BuildDiplomacyPlayerList(actor);
+            BuildDiplomacyPlayerList(actor, selectedTargetId);
+            if (selectedTargetId == HudInteraction.NoDiplomacyTarget)
+            {
+                AddDiplomacyHint("Select a nation on the left to see your relations and options.");
+                return;
+            }
+
+            BuildDiplomacyPlayerActions(actor, _session.GetPlayer(selectedTargetId));
         }
 
-        private void BuildDiplomacyPlayerList(PlayerProfile actor)
+        private void AddDiplomacyHint(string text)
+        {
+            var hint = new Label(text);
+            hint.AddToClassList("modal-hint");
+            _diplomacyActionsContainer.Add(hint);
+        }
+
+        private void BuildDiplomacyPlayerList(PlayerProfile actor, int selectedTargetId)
         {
             int count = 0;
             for (int i = 0; i < _session.Players.Count; i++)
@@ -944,6 +957,8 @@ namespace Presentation.Hud
                     focusable = false
                 };
                 row.AddToClassList("diplomacy-player-row");
+                row.EnableInClassList("diplomacy-player-row--selected", targetId == selectedTargetId);
+                row.style.borderLeftColor = PlayerPalette.ForPlayerId(targetId);
 
                 var dot = new VisualElement();
                 dot.AddToClassList("diplomacy-player-dot");
@@ -959,23 +974,28 @@ namespace Presentation.Hud
                 row.Add(dot);
                 row.Add(nameLabel);
                 row.Add(statusLabel);
-                _diplomacyActionsContainer.Add(row);
+                _diplomacyNationList.Add(row);
             }
 
             if (count == 0)
             {
                 var emptyLabel = new Label("No other landed factions available for diplomacy.");
-                emptyLabel.AddToClassList("card-text");
-                _diplomacyActionsContainer.Add(emptyLabel);
+                emptyLabel.AddToClassList("modal-hint");
+                _diplomacyNationList.Add(emptyLabel);
             }
         }
 
         private void BuildDiplomacyPlayerActions(PlayerProfile actor, PlayerProfile target)
         {
             int targetId = target.PlayerId;
-            var (statusText, _) = GetDiplomaticStatusDisplay(actor.PlayerId, targetId);
+            var (statusText, statusClass) = GetDiplomaticStatusDisplay(actor.PlayerId, targetId);
             string targetName = HudText.NationName(target);
-            _diplomacySubtitle.text = $"{targetName} — {statusText} | Turn {_session.TurnNumber}";
+            _diplomacyActionsContainer.Add(BuildDiplomacyHeader(target, statusText, statusClass));
+
+            var treaties = new VisualElement();
+            var trade = new VisualElement();
+            var warSection = new VisualElement();
+            var surrender = new VisualElement();
 
             bool hasAp = !_session.IsGameOver && actor.ActionPoints > 0;
             int minTurns = _session.Config.DiplomacyDurationTurns;
@@ -990,7 +1010,7 @@ namespace Presentation.Hud
             {
                 bool canTruce = hasAp && (_session.TurnNumber - war.StartedTurn >= minTurns);
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    treaties,
                     $"Make Truce with {targetName}",
                     canTruce,
                     () => _interaction.MakeTruce(targetId));
@@ -998,10 +1018,11 @@ namespace Presentation.Hud
                 if (_session.CanCapitulateTo(targetId))
                 {
                     AddActionButton(
-                        _diplomacyActionsContainer,
+                        surrender,
                         $"Capitulate to {targetName}",
                         !_session.IsGameOver,
-                        () => _interaction.Capitulate(targetId));
+                        () => _interaction.Capitulate(targetId),
+                        "action-button--danger");
                 }
             }
             else
@@ -1011,17 +1032,18 @@ namespace Presentation.Hud
                               && !ob.IsActive
                               && (_session.TurnNumber - war.LastTruceTurn >= minTurns);
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    warSection,
                     $"Declare War on {targetName}",
                     canWar,
-                    () => _interaction.DeclareWar(targetId));
+                    () => _interaction.DeclareWar(targetId),
+                    "action-button--danger");
             }
 
             if (ob.IsActive)
             {
                 bool canRepealOb = hasAp && (_session.TurnNumber - ob.SignedTurn >= minTurns);
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    treaties,
                     $"Repeal Open Borders ({targetName})",
                     canRepealOb,
                     () => _interaction.RepealOpenBorders(targetId));
@@ -1033,12 +1055,12 @@ namespace Presentation.Hud
                                   && !hasEmbargoBetween
                                   && (_session.TurnNumber - ob.LastRepealedTurn >= minTurns);
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    treaties,
                     $"Accept Open Borders ({targetName})",
                     canRespond,
                     () => _interaction.AcceptOpenBorders(targetId));
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    treaties,
                     $"Reject Open Borders ({targetName})",
                     !_session.IsGameOver,
                     () => _interaction.RejectOpenBorders(targetId));
@@ -1046,7 +1068,7 @@ namespace Presentation.Hud
             else if (_session.HasPendingOpenBordersOffer(actor.PlayerId, targetId))
             {
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    treaties,
                     $"Open Borders Offered ({targetName})",
                     false,
                     () => { });
@@ -1059,7 +1081,7 @@ namespace Presentation.Hud
                                  && !hasEmbargoBetween
                                  && (_session.TurnNumber - ob.LastRepealedTurn >= minTurns);
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    treaties,
                     $"Offer Open Borders ({targetName})",
                     canSignOb,
                     () => _interaction.SignOpenBorders(targetId));
@@ -1069,7 +1091,7 @@ namespace Presentation.Hud
             {
                 bool canLiftEmbargo = hasAp && (_session.TurnNumber - emb.StartedTurn >= minTurns);
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    trade,
                     $"Lift Embargo ({targetName})",
                     canLiftEmbargo,
                     () => _interaction.RepealEmbargo(targetId));
@@ -1081,17 +1103,56 @@ namespace Presentation.Hud
                                   && !ob.IsActive
                                   && (_session.TurnNumber - emb.LastRepealedTurn >= minTurns);
                 AddActionButton(
-                    _diplomacyActionsContainer,
+                    trade,
                     $"Embargo {targetName}",
                     canEmbargo,
                     () => _interaction.DeclareEmbargo(targetId));
             }
 
-            AddActionButton(
-                _diplomacyActionsContainer,
-                "Back to Players",
-                true,
-                _interaction.ClearDiplomacyTarget);
+            AddDiplomacySection("TREATIES", treaties);
+            AddDiplomacySection("TRADE", trade);
+            AddDiplomacySection("WAR", warSection);
+            AddDiplomacySection("SURRENDER", surrender);
+        }
+
+        private VisualElement BuildDiplomacyHeader(PlayerProfile target, string statusText, string statusClass)
+        {
+            var color = PlayerPalette.ForPlayerId(target.PlayerId);
+            var header = new VisualElement();
+            header.AddToClassList("diplomacy-header");
+            header.style.borderLeftColor = color;
+
+            var emblem = new VisualElement();
+            emblem.AddToClassList("diplomacy-header-emblem");
+            emblem.style.backgroundColor = color;
+
+            var text = new VisualElement();
+            text.AddToClassList("diplomacy-header-text");
+            var name = new Label(HudText.NationName(target));
+            name.AddToClassList("diplomacy-header-name");
+            var faction = new Label(HudText.Faction(target.Faction));
+            faction.AddToClassList("diplomacy-header-faction");
+            text.Add(name);
+            text.Add(faction);
+
+            var badge = new Label(statusText);
+            badge.AddToClassList("diplomacy-status-badge");
+            badge.AddToClassList(statusClass);
+
+            header.Add(emblem);
+            header.Add(text);
+            header.Add(badge);
+            return header;
+        }
+
+        private void AddDiplomacySection(string title, VisualElement buttons)
+        {
+            if (buttons.childCount == 0) return;
+
+            var label = new Label(title);
+            label.AddToClassList("modal-section");
+            _diplomacyActionsContainer.Add(label);
+            _diplomacyActionsContainer.Add(buttons);
         }
 
         private (string Text, string CssClass) GetDiplomaticStatusDisplay(int actorId, int targetId)
@@ -1224,11 +1285,13 @@ namespace Presentation.Hud
             }
         }
 
-        private static void AddActionButton(VisualElement container, string label, bool enabled, Action onClick)
+        private static void AddActionButton(VisualElement container, string label, bool enabled, Action onClick,
+            string extraClass = null)
         {
             var button = new Button(onClick) { text = label, focusable = false };
             button.AddToClassList("action-button");
             button.AddToClassList("action-button--compact");
+            if (extraClass != null) button.AddToClassList(extraClass);
             button.SetEnabled(enabled);
             container.Add(button);
         }
