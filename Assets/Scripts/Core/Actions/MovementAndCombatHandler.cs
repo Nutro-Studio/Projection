@@ -178,7 +178,7 @@ namespace Core.Actions
                                     (previousOwnerId != attacker.PlayerId &&
                                      postBattleProvince.OwnerId == attacker.PlayerId);
 
-            if (provinceCaptured && attacker.Faction == FactionType.Militants)
+            if (provinceCaptured && attacker.Faction == FactionType.Militants && previousOwnerId != ProvinceState.NeutralOwner)
             {
                 _state.AddVictoryPoints(_state.CurrentPlayerIndex, _state.Config.CaptureOrCrushRebellionVp);
             }

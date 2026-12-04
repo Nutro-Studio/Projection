@@ -46,9 +46,9 @@
                     <ui:VisualElement class="preset-column preset-column--options">
                         <ui:Label text="GAME SPEED" class="modal-section" />
                         <ui:VisualElement class="speed-row">
-                            <ui:Button name="speed-fast-button" text="Fast (5 AP / 35 VP)" class="action-button action-button--compact speed-button" focusable="false" />
-                            <ui:Button name="speed-normal-button" text="Normal (4 AP / 50 VP)" class="action-button action-button--compact speed-button" focusable="false" />
-                            <ui:Button name="speed-epic-button" text="Epic (3 AP / 75 VP)" class="action-button action-button--compact speed-button" focusable="false" />
+                            <ui:Button name="speed-fast-button" text="Fast (5 AP / 85 VP)" class="action-button action-button--compact speed-button" focusable="false" />
+                            <ui:Button name="speed-normal-button" text="Normal (4 AP / 140 VP)" class="action-button action-button--compact speed-button" focusable="false" />
+                            <ui:Button name="speed-epic-button" text="Epic (3 AP / 220 VP)" class="action-button action-button--compact speed-button" focusable="false" />
                         </ui:VisualElement>
 
                         <ui:Label text="MAP SEED" class="modal-section" />
@@ -63,6 +63,17 @@
                 <ui:VisualElement class="modal-footer">
                     <ui:Button name="preset-back-button" text="Back" class="action-button footer-button" focusable="false" />
                     <ui:Button name="start-game-button" text="Start Game" class="action-button action-button--primary footer-button" focusable="false" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="loading-overlay" class="overlay loading-overlay">
+            <ui:VisualElement class="modal-card loading-card">
+                <ui:Label name="loading-spinner" text="◈" class="loading-spinner" />
+                <ui:Label name="loading-title" text="GENERATING CONTINENT" class="modal-title loading-title" />
+                <ui:Label name="loading-status" text="Charting provinces and placing starting forces..." class="modal-subtitle loading-status" />
+                <ui:VisualElement class="loading-bar-track">
+                    <ui:VisualElement name="loading-bar-fill" class="loading-bar-fill" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>

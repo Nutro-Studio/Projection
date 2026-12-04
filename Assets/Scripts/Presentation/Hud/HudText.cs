@@ -194,7 +194,10 @@ namespace Presentation.Hud
 
         public static string DivineConversionButton() => "Convert Enemies";
 
-        public static string PlaceCellButton(int cost) => $"Place Rebel Cell ({cost}G)";
+        public static string PlaceCellButton(int cost, int cooldownRemaining = 0) =>
+            cooldownRemaining > 0
+                ? $"Place Rebel Cell ({cooldownRemaining}T CD)"
+                : $"Place Rebel Cell ({cost}G)";
 
         public static string InciteRebellionButton() => "Incite Rebellion";
 
@@ -268,6 +271,7 @@ namespace Presentation.Hud
             ActionResult.NoOpenBorders => "No Open Borders agreement is active with this faction.",
             ActionResult.DiplomacyCooldownActive => "Must wait 5 turns before changing or repeating this diplomatic action.",
             ActionResult.EmbargoTooEarly => "Cannot declare an Embargo during the first 5 turns of the game.",
+            ActionResult.MartialLawCooldownActive => "Martial law was recently enacted here. Wait 3 turns before placing a new rebellion cell.",
             _ => result.ToString()
         };
 

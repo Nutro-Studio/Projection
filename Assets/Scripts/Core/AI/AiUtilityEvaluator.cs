@@ -41,6 +41,8 @@ namespace Core.AI
         public readonly int OurProvinceCount;
         public readonly int ActiveWarCount;
         public readonly float TreasuryRatio;
+        public readonly float DefensivePosture;
+        public readonly float CatchUpAggression;
         private readonly Dictionary<int, float> _rivalPriorities = new();
 
         private AiSituationSnapshot(GameSession session, AiBoardHelper helper)
@@ -93,21 +95,72 @@ namespace Core.AI
             AvgEnemyMilitary = enemyCount > 0 ? (float)totalEnemyMil / enemyCount : 1f;
             MilitaryRatio = OurMilitary / Math.Max(1f, AvgEnemyMilitary);
 
+            float vpDeficitRatio = Math.Max(0f, (float)(MaxRivalVp - OurVp) / VictoryThreshold);
+            CatchUpAggression = vpDeficitRatio >= 0.10f
+                ? Math.Clamp((vpDeficitRatio - 0.08f) * 2.5f + (LeaderVpRatio >= 0.40f ? 0.20f : 0f), 0f, 1f)
+                : 0f;
+
+            float def = 0f;
+            if (ActiveWarCount >= 2) def += 0.45f;
+            if (MilitaryRatio < 0.85f) def += 0.35f;
+            if (AreWeLeading && OurVpRatio >= 0.35f) def += MilitaryRatio < 1.15f ? 0.45f : 0.30f;
+            DefensivePosture = Math.Clamp(def - CatchUpAggression * 0.35f, 0f, 1f);
+
+            bool weOverHalf = OurVpRatio >= 0.50f;
+            bool anyRivalOverHalf = false;
+            for (int i = 0; i < session.Players.Count; i++)
+            {
+                var other = session.Players[i];
+                if (other.PlayerId != PlayerId && (float)other.VictoryPoints / VictoryThreshold >= 0.50f)
+                {
+                    anyRivalOverHalf = true;
+                    break;
+                }
+            }
+
             for (int i = 0; i < session.Players.Count; i++)
             {
                 var other = session.Players[i];
                 if (other.PlayerId == PlayerId) continue;
 
                 float vpShare = (float)other.VictoryPoints / VictoryThreshold;
-                float priority = 1.0f + vpShare * 1.1f;
-                if (other.PlayerId == LeaderPlayerId && vpShare >= 0.45f && other.VictoryPoints > OurVp)
+                float vpDiff = Math.Max(0f, (float)(other.VictoryPoints - OurVp) / VictoryThreshold);
+                float priority = 1.0f + vpShare * 1.3f + vpDiff * 3.0f;
+
+                if (other.PlayerId == LeaderPlayerId && vpShare >= 0.28f && other.VictoryPoints > OurVp)
                 {
-                    float leadGap = (float)(other.VictoryPoints - OurVp) / VictoryThreshold;
-                    priority += 0.65f + leadGap * 1.5f;
+                    priority += 0.75f;
                 }
+
+                // Target any rival that starts doing well
+                if (vpShare >= 0.35f)
+                {
+                    priority += (vpShare - 0.30f) * 0.8f;
+                }
+
+                // Same-faction competition (except Guerrillas)
+                if (Actor.Faction != FactionType.Guerrillas && other.Faction == Actor.Faction)
+                {
+                    priority += 0.30f;
+                }
+
+                // AIs over 50% VP prioritize each other over <50% contenders
+                bool otherOverHalf = vpShare >= 0.50f;
+                if (weOverHalf)
+                {
+                    if (otherOverHalf)
+                    {
+                        priority += 0.65f + (vpShare - 0.50f) * 1.2f;
+                    }
+                    else if (anyRivalOverHalf)
+                    {
+                        priority *= 0.68f;
+                    }
+                }
+
                 if (session.AreAtWar(PlayerId, other.PlayerId)) priority += 0.25f;
                 if (other.Faction == FactionType.Zealots && vpShare >= 0.35f) priority += 0.20f;
-                _rivalPriorities[other.PlayerId] = Math.Clamp(priority, 1.0f, 3.2f);
+                _rivalPriorities[other.PlayerId] = Math.Clamp(priority, 0.65f, 3.8f);
             }
         }
 
@@ -137,8 +190,8 @@ namespace Core.AI
                 bool isOwnProvince = p.OwnerId == playerId;
                 bool isOwnCapital = session.IsSetupCapital(provinceId) && isOwnProvince;
 
-                // Counter-insurgency against open rebellions in own provinces (all landed factions)
-                if (isOwnProvince && snap.Actor.Faction != FactionType.Guerrillas)
+                // Counter-insurgency against open rebellions (any landed faction with military in the province)
+                if (snap.Actor.Faction != FactionType.Guerrillas)
                 {
                     int openRebellions = 0;
                     float maxRebelPriority = 1f;
@@ -154,7 +207,7 @@ namespace Core.AI
 
                     if (openRebellions > 0)
                     {
-                        float score = (68f + openRebellions * 16f + (isOwnCapital ? 24f : 0f)) * maxRebelPriority;
+                        float score = (72f + openRebellions * 18f + (isOwnProvince ? 22f : 0f) + (isOwnCapital ? 24f : 0f) + snap.DefensivePosture * 12f) * maxRebelPriority;
                         candidates.Add(new AiCandidateAction(score, () => session.MartialLaw(provinceId)));
                     }
                 }
@@ -256,15 +309,27 @@ namespace Core.AI
                     if (p.HasFort && p.OwnerId == enemyId) enemyStr += 1;
 
                     // Avoid suicidal attacks unless desperate
-                    if (ourStr < enemyStr && !(ourStr == enemyStr - 1 && aggressionBias >= 1.15f))
+                    float effectiveAggression = aggressionBias + snap.CatchUpAggression * 0.32f - snap.DefensivePosture * 0.18f;
+                    if (ourStr < enemyStr && !(ourStr == enemyStr - 1 && effectiveAggression >= 1.15f))
+                    {
+                        continue;
+                    }
+
+                    if (snap.DefensivePosture >= 0.45f && p.OwnerId != playerId && ourStr == enemyStr && snap.GetRivalPriority(enemyId) < 1.8f)
+                    {
+                        continue;
+                    }
+
+                    // Avoid Guilds crossing the 3-province Crisis threshold by capturing foreign provinces
+                    if (snap.Actor.Faction == FactionType.Guilds && snap.OurProvinceCount >= 2 && p.OwnerId != playerId)
                     {
                         continue;
                     }
 
                     int advantage = ourStr - enemyStr;
                     float baseScore = 44f + Math.Min(advantage, 3) * 10f;
-                    if (p.OwnerId == playerId) baseScore += 18f; // Defend our land
-                    else if (p.OwnerId == enemyId) baseScore += 14f; // Conquest opportunity
+                    if (p.OwnerId == playerId) baseScore += 18f + snap.DefensivePosture * 12f; // Defend our land
+                    else if (p.OwnerId == enemyId) baseScore += 14f + snap.CatchUpAggression * 14f; // Conquest opportunity
                     if (session.IsSetupCapital(provinceId) && p.OwnerId == enemyId) baseScore += 16f;
                     if (p.HasChurchOwnedBy(enemyId)) baseScore += 8f;
                     if (snap.Actor.Faction != FactionType.Guerrillas && enemy.Faction == FactionType.Guerrillas)
@@ -272,7 +337,7 @@ namespace Core.AI
                         baseScore += p.OwnerId == playerId ? 20f : 12f; // Landed factions actively suppress Guerrillas
                     }
 
-                    float score = baseScore * aggressionBias * snap.GetRivalPriority(enemyId);
+                    float score = baseScore * effectiveAggression * snap.GetRivalPriority(enemyId);
                     score += snap.VpUrgency * 12f;
                     candidates.Add(new AiCandidateAction(score, () => session.InitiateBattle(provinceId, enemyId)));
                 }
@@ -281,16 +346,24 @@ namespace Core.AI
 
         public static bool ExecuteBest(
             List<AiCandidateAction> candidates,
-            AiBoardHelper helper)
+            AiBoardHelper helper,
+            float ourVpRatio = 0f)
         {
             if (candidates.Count == 0) return false;
 
+            // Starting from 50% VP, increase AI randomness by +5% for every new 10% VP band
+            int extraSteps = ourVpRatio >= 0.50f ? (int)Math.Floor((ourVpRatio - 0.50f) / 0.10f) + 1 : 0;
+            float extraRandomness = Math.Clamp(extraSteps * 0.05f, 0f, 0.30f);
+
             // Apply controlled per-step utility jitter so AI choices are genuinely varied across matches
+            float halfRange = 0.14f + extraRandomness;
+            float minJitter = 1f - halfRange;
+            float jitterSpan = halfRange * 2f;
             for (int i = 0; i < candidates.Count; i++)
             {
                 if (candidates[i].Score > 0f)
                 {
-                    float jitter = 0.86f + (float)helper.Rng.NextDouble() * 0.28f;
+                    float jitter = minJitter + (float)helper.Rng.NextDouble() * jitterSpan;
                     candidates[i] = new AiCandidateAction(candidates[i].Score * jitter, candidates[i].Execute);
                 }
             }
@@ -298,13 +371,26 @@ namespace Core.AI
             // Sort descending by jittered score
             candidates.Sort((a, b) => b.Score.CompareTo(a.Score));
 
-            const double temperature = 11.0;
+            // Occasional human-like suboptimal choice ("random mistake") from time to time
+            double mistakeChance = 0.08 + extraRandomness;
+            if (candidates.Count >= 3 && helper.Rng.NextDouble() < mistakeChance)
+            {
+                int maxMistakeIndex = Math.Min(candidates.Count, 6 + extraSteps);
+                int mistakeIndex = helper.Rng.Next(1, maxMistakeIndex);
+                if (candidates[mistakeIndex].Score > 0f && candidates[mistakeIndex].Execute() == ActionResult.Ok)
+                {
+                    return true;
+                }
+            }
+
+            double temperature = 11.0 * (1.0 + extraRandomness * 2.0);
+            float bandRatio = Math.Max(0.35f, 0.58f - extraRandomness * 0.5f);
             while (candidates.Count > 0)
             {
                 float bestScore = candidates[0].Score;
                 if (bestScore <= 0f) return false;
 
-                float minBandScore = Math.Max(0.1f, bestScore * 0.58f);
+                float minBandScore = Math.Max(0.1f, bestScore * bandRatio);
                 int bandCount = 0;
                 double totalWeight = 0;
 

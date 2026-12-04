@@ -238,6 +238,26 @@ namespace Core.Actions
             return ActionResult.Ok;
         }
 
+        public int GetRebellionCellCost(int provinceId)
+        {
+            var province = _state.Provinces[provinceId];
+            int baseCost = province.HasChurch ? _state.Config.RebellionCellCost * 2 : _state.Config.RebellionCellCost;
+            int ownerMilitary = 0;
+            if (province.OwnerId != ProvinceState.NeutralOwner)
+            {
+                for (int i = 0; i < province.Units.Count; i++)
+                {
+                    var unit = province.Units[i];
+                    if (unit.OwnerPlayerId == province.OwnerId && unit.Type == UnitType.RegularMilitary)
+                    {
+                        ownerMilitary++;
+                    }
+                }
+            }
+
+            return baseCost + ownerMilitary / 2;
+        }
+
         public ActionResult PlaceRebellionCell(int provinceId)
         {
             var check = ValidateAction(FactionType.Guerrillas);
@@ -245,6 +265,7 @@ namespace Core.Actions
 
             var province = _state.Provinces[provinceId];
             if (province.OwnerId == ProvinceState.NeutralOwner) return ActionResult.NeutralProvince;
+            if (_state.GetMartialLawCooldownRemaining(provinceId) > 0) return ActionResult.MartialLawCooldownActive;
 
             int playerId = _state.CurrentPlayer.PlayerId;
             if (province.GetRebellionCell(playerId) != null) return ActionResult.AlreadyBuilt;
@@ -260,7 +281,7 @@ namespace Core.Actions
                 return ActionResult.NotAdjacent;
             }
 
-            int cost = province.HasChurch ? _state.Config.RebellionCellCost * 2 : _state.Config.RebellionCellCost;
+            int cost = GetRebellionCellCost(provinceId);
             if (_state.CurrentPlayer.Gold < cost) return ActionResult.NotEnoughGold;
 
             _state.SetProvince(province.WithUpsertedRebellionCell(new RebellionCell(playerId, false)));
@@ -396,6 +417,7 @@ namespace Core.Actions
             }
 
             _state.SetProvince(province.WithRebellionCells(remainingCells));
+            _state.MartialLawTurnByProvince[provinceId] = _state.TurnNumber;
             _state.AddVictoryPoints(_state.CurrentPlayerIndex, _state.Config.CaptureOrCrushRebellionVp);
             _state.SpendActionPoint();
             _state.NotifyStateChanged();

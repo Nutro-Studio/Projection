@@ -1087,14 +1087,32 @@ namespace Core.Actions
         private int CalculateTurnEndVictoryPoints(PlayerProfile player, int controlledProvinces, int bankedGold) =>
             player.Faction switch
             {
-                FactionType.Militants => controlledProvinces / 3,
-                FactionType.Zealots => CountScoringPresenceProvinces(player.PlayerId) / 3,
-                FactionType.Guilds => (_guildCommerce.CountOwnedTradingPosts(player.PlayerId) / 2)
-                                      + Math.Min(2, Math.Max(0, bankedGold) / 25)
-                                      + _state.QualifyingCaravanRoutesThisTurn,
-                FactionType.Guerrillas => CountActiveRebellionProvinces(player.PlayerId),
+                FactionType.Militants => controlledProvinces == 3 ? 1 : controlledProvinces / 5,
+                FactionType.Zealots => CalculateZealotTurnEndVp(player.PlayerId),
+                FactionType.Guilds => CalculateGuildTurnEndVp(player.PlayerId, bankedGold),
+                FactionType.Guerrillas => CalculateGuerrillaTurnEndVp(player.PlayerId),
                 _ => controlledProvinces * _state.Config.VictoryPointsPerProvince
             };
+
+        private int CalculateGuildTurnEndVp(int playerId, int bankedGold)
+        {
+            int posts = _guildCommerce.CountOwnedTradingPosts(playerId);
+            int postVp = posts >= 3 ? posts + 2 : posts / 2;
+            int goldVp = Math.Min(10, Math.Max(0, bankedGold) / 21);
+            return postVp + goldVp + _state.QualifyingCaravanRoutesThisTurn;
+        }
+
+        private int CalculateGuerrillaTurnEndVp(int playerId)
+        {
+            int active = CountActiveRebellionProvinces(playerId);
+            return active == 1 ? 1 : active / 2;
+        }
+
+        private int CalculateZealotTurnEndVp(int playerId)
+        {
+            int count = CountScoringPresenceProvinces(playerId);
+            return count >= 4 ? (count + 1) / 2 : count / 3;
+        }
 
         private int CountScoringPresenceProvinces(int playerId)
         {

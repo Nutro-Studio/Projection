@@ -70,6 +70,7 @@ namespace Core.Simulation
         AlreadyOpenBorders,
         NoOpenBorders,
         DiplomacyCooldownActive,
-        EmbargoTooEarly
+        EmbargoTooEarly,
+        MartialLawCooldownActive
     }
 }

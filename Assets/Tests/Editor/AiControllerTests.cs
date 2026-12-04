@@ -250,5 +250,124 @@ namespace Tests.Editor
 
             Assert.GreaterOrEqual(winningFactions.Count, 2, $"Expected Utility AI to produce varied faction winners across seeds, got: {string.Join(", ", winnerLog)}");
         }
+
+        [Test]
+        public void PlaceRebellionCell_CostIncreasesByOnePerTwoOwnerMilitaryUnits()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(1, FactionType.Guerrillas, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(2, FactionType.Militants, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "P0", false, new[] { 1 }, 2, new List<UnitInstance>()),
+                new ProvinceState(1, "P1", false, new[] { 0, 2 }, 2, new List<UnitInstance>
+                {
+                    new(1, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                    new(2, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
+                }),
+                new ProvinceState(2, "P2", false, new[] { 1 }, 2, new List<UnitInstance>
+                {
+                    new(3, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                    new(4, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                    new(5, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1),
+                    new(6, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1)
+                }, churchOwnerId: 2)
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+            int baseCost = session.Config.RebellionCellCost;
+
+            Assert.AreEqual(baseCost, session.GetRebellionCellCost(0));
+            Assert.AreEqual(baseCost + 1, session.GetRebellionCellCost(1));
+            Assert.AreEqual(baseCost * 2 + 2, session.GetRebellionCellCost(2));
+
+            int goldBefore = session.CurrentPlayer.Gold;
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(1));
+            Assert.AreEqual(goldBefore - (baseCost + 1), session.CurrentPlayer.Gold);
+        }
+
+        [Test]
+        public void MartialLaw_EnforcesThreeTurnCooldownBeforeNewRebellionCell()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(1, FactionType.Militants, 10, 0, new List<UnitInstance>()),
+                new PlayerProfile(2, FactionType.Guerrillas, 20, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "M0", false, new[] { 1 }, 1,
+                    new List<UnitInstance> { new(1, 1, FactionType.Militants, UnitType.RegularMilitary, 1, 1) },
+                    rebellionCell: new RebellionCell(2, isOpenRebellion: true)),
+                new ProvinceState(1, "M1", false, new[] { 0 }, 1, new List<UnitInstance>())
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+            Assert.AreEqual(ActionResult.Ok, session.MartialLaw(0));
+            Assert.AreEqual(3, session.GetMartialLawCooldownRemaining(0));
+
+            // Turn 1 (Guerrillas) -> blocked
+            session.EndTurn();
+            Assert.IsFalse(session.CanPlaceRebellionCell(0, 2));
+            Assert.AreEqual(ActionResult.MartialLawCooldownActive, session.PlaceRebellionCell(0));
+
+            // Turn 2 -> blocked
+            session.EndTurn();
+            session.EndTurn();
+            Assert.AreEqual(2, session.GetMartialLawCooldownRemaining(0));
+            Assert.AreEqual(ActionResult.MartialLawCooldownActive, session.PlaceRebellionCell(0));
+
+            // Turn 3 -> blocked
+            session.EndTurn();
+            session.EndTurn();
+            Assert.AreEqual(1, session.GetMartialLawCooldownRemaining(0));
+            Assert.AreEqual(ActionResult.MartialLawCooldownActive, session.PlaceRebellionCell(0));
+
+            // Turn 4 -> allowed
+            session.EndTurn();
+            session.EndTurn();
+            Assert.AreEqual(0, session.GetMartialLawCooldownRemaining(0));
+            Assert.IsTrue(session.CanPlaceRebellionCell(0, 2));
+            Assert.AreEqual(ActionResult.Ok, session.PlaceRebellionCell(0));
+        }
+
+        [Test]
+        public void ZealotsAndGuildsAi_RecruitMilitaryAndEnactMartialLaw_WhenNeeded()
+        {
+            var players = new[]
+            {
+                new PlayerProfile(1, FactionType.Zealots, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(2, FactionType.Guilds, 20, 0, new List<UnitInstance>()),
+                new PlayerProfile(3, FactionType.Guerrillas, 10, 0, new List<UnitInstance>())
+            };
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Z0", false, new[] { 1 }, 1, new List<UnitInstance>()),
+                new ProvinceState(1, "R1", false, new[] { 0, 2 }, 3, new List<UnitInstance>(),
+                    rebellionCell: new RebellionCell(3, isOpenRebellion: true)),
+                new ProvinceState(2, "G2", false, new[] { 1 }, 2, new List<UnitInstance>(),
+                    tradingPostOwnerId: 2)
+            };
+
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+            var ai = new AiTurnController(seed: 5);
+
+            // Zealots (0 military) should recruit military, move into R1, or enact Martial Law
+            ai.PlayFullTurn(session);
+            Assert.Greater(session.CountPlayerUnitsOfType(1, UnitType.RegularMilitary), 0);
+
+            // Guilds (0 military) should also recruit military when needed
+            ai.PlayFullTurn(session);
+            Assert.Greater(session.CountPlayerUnitsOfType(2, UnitType.RegularMilitary), 0);
+
+            // After another round, Martial Law should have been enacted on R1 (cooldown > 0 or no open rebellion left)
+            ai.PlayFullTurn(session); // Guerrillas
+            ai.PlayFullTurn(session); // Zealots
+            ai.PlayFullTurn(session); // Guilds
+            bool openRebRemaining = session.Provinces[1].HasOpenRebellionOwnedBy(3);
+            Assert.IsTrue(!openRebRemaining || session.GetMartialLawCooldownRemaining(1) > 0);
+        }
     }
 }

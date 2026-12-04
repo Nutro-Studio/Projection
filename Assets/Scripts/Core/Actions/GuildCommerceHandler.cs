@@ -105,6 +105,7 @@ namespace Core.Actions
             if (cost > 0)
             {
                 _state.AddGold(_state.CurrentPlayerIndex, -cost);
+                _state.AddVictoryPoints(_state.CurrentPlayerIndex, _state.Config.BuildChurchVp);
             }
 
             _state.SpendActionPoint();

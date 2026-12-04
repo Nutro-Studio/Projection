@@ -114,6 +114,87 @@ namespace Core.AI
             return strength;
         }
 
+        public bool IsHostileProvinceTarget(GameSession session, int actorId, int provinceOwnerId)
+        {
+            if (provinceOwnerId == actorId || provinceOwnerId == ProvinceState.NeutralOwner) return false;
+            if (session.AreAtWar(actorId, provinceOwnerId)) return true;
+            return session.GetPlayer(provinceOwnerId)?.Faction == FactionType.Guerrillas;
+        }
+
+        public bool HasOpenRebellion(ProvinceState province)
+        {
+            for (int c = 0; c < province.RebellionCells.Count; c++)
+            {
+                if (province.RebellionCells[c].IsOpenRebellion) return true;
+            }
+
+            return false;
+        }
+
+        public bool HasAnyGuerrillaOpponent(GameSession session, int playerId)
+        {
+            for (int i = 0; i < session.Players.Count; i++)
+            {
+                var p = session.Players[i];
+                if (p.PlayerId != playerId && p.Faction == FactionType.Guerrillas) return true;
+            }
+
+            return false;
+        }
+
+        public int EstimateRebellionRisk(GameSession session, int provinceId, int ownerId)
+        {
+            var p = session.Provinces[provinceId];
+            if (p.OwnerId != ownerId || !HasAnyGuerrillaOpponent(session, ownerId)) return 0;
+
+            int risk = 0;
+            for (int c = 0; c < p.RebellionCells.Count; c++)
+            {
+                if (p.RebellionCells[c].IsOpenRebellion)
+                {
+                    risk += 4;
+                    break;
+                }
+            }
+
+            for (int n = 0; n < p.Neighbours.Count; n++)
+            {
+                var neighbour = session.Provinces[p.Neighbours[n]];
+                bool hasOpen = false;
+                for (int c = 0; c < neighbour.RebellionCells.Count; c++)
+                {
+                    if (neighbour.RebellionCells[c].IsOpenRebellion)
+                    {
+                        hasOpen = true;
+                        break;
+                    }
+                }
+
+                if (hasOpen)
+                {
+                    risk += 3;
+                    break;
+                }
+            }
+
+            for (int u = 0; u < p.Units.Count; u++)
+            {
+                var unit = p.Units[u];
+                if (unit.OwnerPlayerId == ownerId) continue;
+                var unitOwner = session.GetPlayer(unit.OwnerPlayerId);
+                if (unitOwner != null && unitOwner.Faction == FactionType.Guerrillas)
+                {
+                    risk += 3;
+                    break;
+                }
+            }
+
+            if (session.IsSetupCapital(provinceId)) risk += 2;
+            if (!p.HasChurch) risk += 1;
+            if (p.HasTradingPost || p.HasChurchOwnedBy(ownerId)) risk += 1;
+            return risk;
+        }
+
         public int FindNextStepToward(
             GameSession session,
             int originId,
@@ -181,9 +262,9 @@ namespace Core.AI
                     int firstLegToll = CalculateFirstLegToll(session, currentPath, guildId);
                     if (firstLegToll <= maxGold)
                     {
-                        int score = edges * 10 + (edges >= minPreferredEdges ? 25 : 0);
-                        if (session.Provinces[currentId].HasTradingPostOwnedBy(guildId)) score += 4;
-                        else score += 6;
+                        int score = edges * 14 + (edges >= minPreferredEdges ? 28 : 0);
+                        if (session.Provinces[currentId].HasTradingPostOwnedBy(guildId)) score += 8;
+                        else score += 2;
                         score -= legToll * 2;
                         score += Rng.Next(-3, 4);
 

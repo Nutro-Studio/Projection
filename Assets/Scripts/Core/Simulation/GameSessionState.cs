@@ -16,6 +16,7 @@ namespace Core.Simulation
         public readonly Dictionary<(int PlayerA, int PlayerB), OpenBordersAgreement> OpenBorders = new();
         public readonly HashSet<(int ProposerId, int TargetId)> PendingOpenBordersOffers = new();
         public readonly Dictionary<(int EmbargoerId, int TargetId), EmbargoAgreement> Embargoes = new();
+        public readonly Dictionary<int, int> MartialLawTurnByProvince = new();
         public readonly HashSet<int> EdgeProvinceIds = new();
         public readonly bool CrisisEnabled;
         public readonly GameBalanceConfig Config;
@@ -47,6 +48,13 @@ namespace Core.Simulation
         public event Action<UnitMovementReport> UnitsMoved;
 
         public PlayerProfile CurrentPlayer => Players[CurrentPlayerIndex];
+
+        public int GetMartialLawCooldownRemaining(int provinceId)
+        {
+            if (!MartialLawTurnByProvince.TryGetValue(provinceId, out int lastTurn)) return 0;
+            int elapsed = TurnNumber - lastTurn;
+            return Math.Max(0, Config.MartialLawRebellionCooldownTurns - elapsed);
+        }
 
         public GameSessionState(
             IReadOnlyList<PlayerProfile> players,

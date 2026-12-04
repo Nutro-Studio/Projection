@@ -159,10 +159,9 @@ namespace Core.Simulation
         public List<UnitInstance> GetUnitsForPlayer(int provinceId, int playerId, UnitType? typeFilter = null) =>
             _movement.GetUnitsForPlayer(provinceId, playerId, typeFilter);
 
-        public int GetRebellionCellCost(int provinceId) =>
-            _state.Provinces[provinceId].HasChurch
-                ? _state.Config.RebellionCellCost * 2
-                : _state.Config.RebellionCellCost;
+        public int GetRebellionCellCost(int provinceId) => _factionActions.GetRebellionCellCost(provinceId);
+
+        public int GetMartialLawCooldownRemaining(int provinceId) => _state.GetMartialLawCooldownRemaining(provinceId);
 
         public int GetHostileBuyoutCost(int provinceId) => _guildCommerce.GetHostileBuyoutCost(provinceId);
         public int CountRebelProvinces(int playerId) => _turnAndCrisis.CountRebelProvinces(playerId);
@@ -295,6 +294,7 @@ namespace Core.Simulation
             if (provinceId < 0 || provinceId >= _state.Provinces.Length) return false;
             var province = _state.Provinces[provinceId];
             if (province.OwnerId == ProvinceState.NeutralOwner) return false;
+            if (_state.GetMartialLawCooldownRemaining(provinceId) > 0) return false;
             if (province.GetRebellionCell(playerId) != null) return false;
 
             int cellCount = CountRebelProvinces(playerId);

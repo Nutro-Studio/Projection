@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Core.Combat;
 using Core.Setup;
@@ -37,6 +38,11 @@ namespace Presentation.Hud
 
         private VisualElement _presetOverlay;
         private VisualElement _optionsOverlay;
+        private VisualElement _loadingOverlay;
+        private Label _loadingSpinner;
+        private Label _loadingStatusLabel;
+        private VisualElement _loadingBarFill;
+        private bool _isStartingGame;
         private Button _tutorialToggleButton;
         private Label _factionCapsLabel;
         private ScrollView _playersList;
@@ -103,6 +109,11 @@ namespace Presentation.Hud
             var quitBtn = root.Q<Button>("quit-button");
             _presetOverlay = root.Q<VisualElement>("preset-overlay");
             _optionsOverlay = root.Q<VisualElement>("options-overlay");
+            _loadingOverlay = root.Q<VisualElement>("loading-overlay");
+            _loadingSpinner = root.Q<Label>("loading-spinner");
+            _loadingStatusLabel = root.Q<Label>("loading-status");
+            _loadingBarFill = root.Q<VisualElement>("loading-bar-fill");
+            _isStartingGame = false;
             _tutorialToggleButton = root.Q<Button>("tutorial-toggle-button");
             var optionsBackBtn = root.Q<Button>("options-back-button");
             _factionCapsLabel = root.Q<Label>("faction-caps-label");
@@ -138,6 +149,11 @@ namespace Presentation.Hud
             if (_presetOverlay != null)
             {
                 _presetOverlay.style.display = DisplayStyle.None;
+            }
+
+            if (_loadingOverlay != null)
+            {
+                _loadingOverlay.style.display = DisplayStyle.None;
             }
 
             if (_optionsOverlay != null)
@@ -195,6 +211,11 @@ namespace Presentation.Hud
             if (_presetOverlay != null)
             {
                 _presetOverlay.style.display = DisplayStyle.None;
+            }
+
+            if (_loadingOverlay != null)
+            {
+                _loadingOverlay.style.display = DisplayStyle.None;
             }
         }
 
@@ -360,6 +381,13 @@ namespace Presentation.Hud
 
         private void RefreshSpeedButtons()
         {
+            var fast = GameLaunchSettings.GetSpeedValues(GameSpeed.Fast);
+            var normal = GameLaunchSettings.GetSpeedValues(GameSpeed.Normal);
+            var epic = GameLaunchSettings.GetSpeedValues(GameSpeed.Epic);
+            if (_fastButton != null) _fastButton.text = $"Fast ({fast.ActionPoints} AP / {fast.VictoryPoints} VP)";
+            if (_normalButton != null) _normalButton.text = $"Normal ({normal.ActionPoints} AP / {normal.VictoryPoints} VP)";
+            if (_epicButton != null) _epicButton.text = $"Epic ({epic.ActionPoints} AP / {epic.VictoryPoints} VP)";
+
             _fastButton?.EnableInClassList("action-button--primary", _selectedSpeed == GameSpeed.Fast);
             _normalButton?.EnableInClassList("action-button--primary", _selectedSpeed == GameSpeed.Normal);
             _epicButton?.EnableInClassList("action-button--primary", _selectedSpeed == GameSpeed.Epic);
@@ -367,6 +395,9 @@ namespace Presentation.Hud
 
         private void StartGame()
         {
+            if (_isStartingGame) return;
+            _isStartingGame = true;
+
             int seed = ParseSeed(_seedInput?.value, _mapSeed);
             GameLaunchSettings.PendingPreset = new GamePreset(
                 new List<NationId>(_playerNations),
@@ -374,7 +405,56 @@ namespace Presentation.Hud
                 seed,
                 new List<bool>(_playerIsAi));
 
-            SceneManager.LoadScene(GameSceneName);
+            if (_presetOverlay != null) _presetOverlay.style.display = DisplayStyle.None;
+            if (_loadingOverlay != null) _loadingOverlay.style.display = DisplayStyle.Flex;
+
+            StartCoroutine(LoadGameRoutine());
+        }
+
+        private IEnumerator LoadGameRoutine()
+        {
+            const float minLoadingSeconds = 0.85f;
+            float elapsed = 0f;
+            var op = SceneManager.LoadSceneAsync(GameSceneName);
+            if (op == null)
+            {
+                SceneManager.LoadScene(GameSceneName);
+                yield break;
+            }
+
+            op.allowSceneActivation = false;
+            while (op.progress < 0.9f || elapsed < minLoadingSeconds)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float sceneProgress = Mathf.Clamp01(op.progress / 0.9f);
+                float timeProgress = Mathf.Clamp01(elapsed / minLoadingSeconds);
+                float visualProgress = Mathf.Min(sceneProgress, timeProgress);
+
+                if (_loadingBarFill != null)
+                {
+                    _loadingBarFill.style.width = Length.Percent(visualProgress * 100f);
+                }
+
+                if (_loadingSpinner != null)
+                {
+                    _loadingSpinner.style.rotate = new Rotate(new Angle(elapsed * 240f, AngleUnit.Degree));
+                }
+
+                if (_loadingStatusLabel != null)
+                {
+                    int dots = ((int)(elapsed * 3f) % 3) + 1;
+                    _loadingStatusLabel.text = "Charting provinces and placing starting forces" + new string('.', dots);
+                }
+
+                yield return null;
+            }
+
+            if (_loadingBarFill != null)
+            {
+                _loadingBarFill.style.width = Length.Percent(100f);
+            }
+
+            op.allowSceneActivation = true;
         }
 
         private static int ParseSeed(string raw, int fallback)

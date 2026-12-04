@@ -38,6 +38,7 @@
         public int AscensionOpenRebellionThreshold { get; init; } = 3;
 
         public int DiplomacyDurationTurns { get; init; } = 5;
+        public int MartialLawRebellionCooldownTurns { get; init; } = 3;
         public int EmbargoCompensationPercent { get; init; } = 40;
         public int SingleRealmCaravanSharePercent { get; init; } = 20;
         public int EmbargoedOwnRealmProfitPenaltyPercent { get; init; } = 50;
@@ -76,6 +77,7 @@
             AscensionProvinceThreshold = AscensionProvinceThreshold,
             AscensionOpenRebellionThreshold = AscensionOpenRebellionThreshold,
             DiplomacyDurationTurns = DiplomacyDurationTurns,
+            MartialLawRebellionCooldownTurns = MartialLawRebellionCooldownTurns,
             EmbargoCompensationPercent = EmbargoCompensationPercent,
             SingleRealmCaravanSharePercent = SingleRealmCaravanSharePercent,
             EmbargoedOwnRealmProfitPenaltyPercent = EmbargoedOwnRealmProfitPenaltyPercent

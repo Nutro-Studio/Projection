@@ -535,11 +535,12 @@ namespace Presentation.Hud
 
                 case FactionType.Guerrillas:
                     int cellCost = _session.GetRebellionCellCost(selectedProvinceId);
+                    int martialCooldown = _session.GetMartialLawCooldownRemaining(selectedProvinceId);
                     bool isNeutralProvince = province.OwnerId == ProvinceState.NeutralOwner;
                     var ownCell = province.GetRebellionCell(player.PlayerId);
                     AddPricedButton(
                         build,
-                        HudText.PlaceCellButton(cellCost),
+                        HudText.PlaceCellButton(cellCost, martialCooldown),
                         hasAp && _session.CanPlaceRebellionCell(selectedProvinceId, player.PlayerId) &&
                         player.Gold >= cellCost,
                         _interaction.PlaceRebellionCell);
