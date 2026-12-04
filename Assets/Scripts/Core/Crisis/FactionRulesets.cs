@@ -7,7 +7,8 @@ namespace Core.Crisis
         public FactionType Archetype => FactionType.Militants;
         public bool IsLanded => true;
         public bool ReceivesFortificationBonus => true;
-        public int CalculateUpkeepRevenue(int controlledProvinces) => controlledProvinces;
+        public int CalculateUpkeepRevenue(int controlledProvinces) =>
+            controlledProvinces <= 2 ? controlledProvinces : 1 + (controlledProvinces / 2);
     }
 
     public class ZealotRuleset : IFactionRuleset

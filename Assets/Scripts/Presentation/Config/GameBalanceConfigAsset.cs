@@ -9,6 +9,8 @@ namespace Presentation.Config
         [Header("Economy & Costs")]
         public int startingGold = 10;
         public int unitCost = 3;
+        public int guildUnitCost = 4;
+        public int zealotUnitCost = 4;
         public int missionaryCost = 3;
         public int traderCost = 2;
         public int churchCost = 4;
@@ -16,7 +18,8 @@ namespace Presentation.Config
         public int rebellionCellCost = 2;
         public int tradingPostCost = 4;
         public int fortCost = 5;
-        public int defaultMercenaryPrice = 4;
+        public int defaultLevyPrice = 3;
+        public int levyDurationTurns = 5;
 
         [Header("Caravans & Buyouts")]
         public int startingTradingPostCount = 2;
@@ -37,10 +40,18 @@ namespace Presentation.Config
         public int crisisProvinceThreshold = 3;
         public int ascensionProvinceThreshold = 5;
 
+        [Header("Diplomacy")]
+        public int diplomacyDurationTurns = 5;
+        public int embargoCompensationPercent = 40;
+        public int singleRealmCaravanSharePercent = 20;
+        public int embargoedOwnRealmProfitPenaltyPercent = 50;
+
         public GameBalanceConfig ToCoreConfig() => new()
         {
             StartingGold = startingGold,
             UnitCost = unitCost,
+            GuildUnitCost = guildUnitCost,
+            ZealotUnitCost = zealotUnitCost,
             MissionaryCost = missionaryCost,
             TraderCost = traderCost,
             ChurchCost = churchCost,
@@ -48,7 +59,8 @@ namespace Presentation.Config
             RebellionCellCost = rebellionCellCost,
             TradingPostCost = tradingPostCost,
             FortCost = fortCost,
-            DefaultMercenaryPrice = defaultMercenaryPrice,
+            DefaultLevyPrice = defaultLevyPrice,
+            LevyDurationTurns = levyDurationTurns,
             StartingTradingPostCount = startingTradingPostCount,
             CaravanBaseGainPerProvince = caravanBaseGainPerProvince,
             CaravanTransitToll = caravanTransitToll,
@@ -63,7 +75,11 @@ namespace Presentation.Config
             DefendRebellionVp = defendRebellionVp,
             VictoryPointsThreshold = victoryPointsThreshold,
             CrisisProvinceThreshold = crisisProvinceThreshold,
-            AscensionProvinceThreshold = ascensionProvinceThreshold
+            AscensionProvinceThreshold = ascensionProvinceThreshold,
+            DiplomacyDurationTurns = diplomacyDurationTurns,
+            EmbargoCompensationPercent = embargoCompensationPercent,
+            SingleRealmCaravanSharePercent = singleRealmCaravanSharePercent,
+            EmbargoedOwnRealmProfitPenaltyPercent = embargoedOwnRealmProfitPenaltyPercent
         };
     }
 }

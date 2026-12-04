@@ -12,15 +12,18 @@ namespace Core.Actions
         private readonly GameSessionState _state;
         private readonly ICombatService _combatService;
         private readonly IReadOnlyDictionary<FactionType, IFactionRuleset> _rulesets;
+        private readonly Action<int> _onPossibleCrisisTrigger;
 
         public MovementAndCombatHandler(
             GameSessionState state,
             ICombatService combatService,
-            IReadOnlyDictionary<FactionType, IFactionRuleset> rulesets)
+            IReadOnlyDictionary<FactionType, IFactionRuleset> rulesets,
+            Action<int> onPossibleCrisisTrigger = null)
         {
             _state = state;
             _combatService = combatService;
             _rulesets = rulesets;
+            _onPossibleCrisisTrigger = onPossibleCrisisTrigger;
         }
 
         public ActionResult ValidateMoveOrigin(int provinceId)
@@ -66,9 +69,17 @@ namespace Core.Actions
                 from, _state.CurrentPlayer.PlayerId, command.SelectedUnitIds, out var movers, out var stayers);
             if (selection != ActionResult.Ok) return selection;
 
+            var entryCheck = ValidateProvinceEntry(to, movers);
+            if (entryCheck != ActionResult.Ok) return entryCheck;
+
             _state.SetProvince(from.WithUnits(stayers));
             _state.SetProvince(to.WithUnits(Concat(to.Units, movers)));
             _state.SpendActionPoint();
+            _onPossibleCrisisTrigger?.Invoke(_state.CurrentPlayer.PlayerId);
+            _state.NotifyUnitsMoved(new UnitMovementReport(
+                _state.CurrentPlayer.PlayerId,
+                movers[0].Type,
+                new[] { fromId, toId }));
             _state.NotifyStateChanged();
             return ActionResult.Ok;
         }
@@ -84,7 +95,26 @@ namespace Core.Actions
             var defender = _state.GetPlayer(defenderPlayerId);
             if (defender == null) return ActionResult.InvalidBattleTarget;
 
+            if (attacker.Faction != FactionType.Guerrillas && defender.Faction != FactionType.Guerrillas)
+            {
+                if (_state.HasOpenBorders(attacker.PlayerId, defenderPlayerId))
+                {
+                    return ActionResult.OpenBordersActive;
+                }
+
+                if (!_state.AreAtWar(attacker.PlayerId, defenderPlayerId))
+                {
+                    return ActionResult.NotAtWar;
+                }
+            }
+
             var province = _state.Provinces[provinceId];
+            if (ProvinceVisibility.IsGuerrillaHiddenInProvince(
+                    province, defenderPlayerId, defender.Faction, attacker.PlayerId, attacker.Faction))
+            {
+                return ActionResult.NoTargetUnits;
+            }
+
             int previousOwnerId = province.OwnerId;
 
             var attackers = GetUnitsForPlayer(provinceId, attacker.PlayerId, UnitType.RegularMilitary);
@@ -96,9 +126,11 @@ namespace Core.Actions
             bool defenderHasFort = province.HasFort && province.OwnerId == defenderPlayerId;
             bool receivesFortBonus = _rulesets.TryGetValue(defender.Faction, out var ruleset)
                                      && ruleset.ReceivesFortificationBonus;
+            int adjacentForts = defenderHasFort ? CountAdjacentOwnedForts(province, defenderPlayerId) : 0;
 
             var result = _combatService.ResolveBattle(
-                new CombatContext(attackers, defenders, defenderHasFort, receivesFortBonus));
+                new CombatContext(attackers, defenders, defenderHasFort, receivesFortBonus,
+                    DefenderAdjacentFortCount: adjacentForts));
 
             var bystanders = new List<UnitInstance>(province.Units.Count);
             for (int i = 0; i < province.Units.Count; i++)
@@ -121,6 +153,23 @@ namespace Core.Actions
                 updatedUnits = Concat(updatedUnits, result.SurvivingDefenders);
             }
 
+            // If a Guild escort is completely wiped out, raid one co-located Guild Trader.
+            if (defender.Faction == FactionType.Guilds
+                && result.SurvivingDefenders.Count == 0)
+            {
+                for (int i = 0; i < updatedUnits.Count; i++)
+                {
+                    var u = updatedUnits[i];
+                    if (u.OwnerPlayerId == defenderPlayerId && u.Type == UnitType.Trader)
+                    {
+                        _state.ActiveCaravans.Remove(u.Id);
+                        updatedUnits.RemoveAt(i);
+                        _state.AddGold(_state.CurrentPlayerIndex, _state.Config.TraderCost);
+                        break;
+                    }
+                }
+            }
+
             _state.SetProvince(province.WithUnits(updatedUnits));
             _state.SpendActionPoint();
 
@@ -129,7 +178,7 @@ namespace Core.Actions
                                     (previousOwnerId != attacker.PlayerId &&
                                      postBattleProvince.OwnerId == attacker.PlayerId);
 
-            if (provinceCaptured && attacker.Faction == FactionType.Militants)
+            if (provinceCaptured && attacker.Faction == FactionType.Militants && previousOwnerId != ProvinceState.NeutralOwner)
             {
                 _state.AddVictoryPoints(_state.CurrentPlayerIndex, _state.Config.CaptureOrCrushRebellionVp);
             }
@@ -150,6 +199,69 @@ namespace Core.Actions
             _state.NotifyBattleResolved(new CombatReport(
                 province.Name, attacker.PlayerId, defenderPlayerId,
                 attackers.Count, defenders.Count, provinceCaptured, result));
+
+            _onPossibleCrisisTrigger?.Invoke(attacker.PlayerId);
+            _state.NotifyStateChanged();
+            return ActionResult.Ok;
+        }
+
+        public ActionResult AttackMissionaries(int provinceId, int defenderPlayerId)
+        {
+            if (_state.IsGameOver) return ActionResult.GameOver;
+            if (_state.CurrentPlayer.ActionPoints <= 0) return ActionResult.NoActionPoints;
+
+            var attacker = _state.CurrentPlayer;
+            if (attacker.PlayerId == defenderPlayerId) return ActionResult.InvalidBattleTarget;
+
+            var defender = _state.GetPlayer(defenderPlayerId);
+            if (defender == null) return ActionResult.InvalidBattleTarget;
+
+            if (attacker.Faction != FactionType.Guerrillas
+                && defender.Faction != FactionType.Guerrillas
+                && _state.HasOpenBorders(attacker.PlayerId, defenderPlayerId))
+            {
+                return ActionResult.OpenBordersActive;
+            }
+
+            var province = _state.Provinces[provinceId];
+            var attackers = GetUnitsForPlayer(provinceId, attacker.PlayerId, UnitType.RegularMilitary);
+            if (attackers.Count == 0) return ActionResult.NoMilitaryUnits;
+
+            var defenders = GetUnitsForPlayer(provinceId, defenderPlayerId, UnitType.Missionary);
+            if (defenders.Count == 0) return ActionResult.NoTargetUnits;
+
+            bool defenderHasFort = province.HasFort && province.OwnerId == defenderPlayerId;
+            bool receivesFortBonus = _rulesets.TryGetValue(defender.Faction, out var ruleset)
+                                     && ruleset.ReceivesFortificationBonus;
+
+            var result = _combatService.ResolveBattle(
+                new CombatContext(attackers, defenders, defenderHasFort, receivesFortBonus, DefenderDealsNoDamage: true));
+
+            var bystanders = new List<UnitInstance>(province.Units.Count);
+            for (int i = 0; i < province.Units.Count; i++)
+            {
+                var unit = province.Units[i];
+                bool isAttacker = unit.OwnerPlayerId == attacker.PlayerId && unit.Type == UnitType.RegularMilitary;
+                bool isDefender = unit.OwnerPlayerId == defenderPlayerId && unit.Type == UnitType.Missionary;
+                if (!isAttacker && !isDefender) bystanders.Add(unit);
+            }
+
+            var updatedUnits = Concat(bystanders, result.SurvivingAttackers);
+            if (result.DefenderMustRetreat)
+            {
+                RetreatUnits(province, defenderPlayerId, result.SurvivingDefenders);
+            }
+            else
+            {
+                updatedUnits = Concat(updatedUnits, result.SurvivingDefenders);
+            }
+
+            _state.SetProvince(province.WithUnits(updatedUnits));
+            _state.SpendActionPoint();
+
+            _state.NotifyBattleResolved(new CombatReport(
+                province.Name, attacker.PlayerId, defenderPlayerId,
+                attackers.Count, defenders.Count, false, result));
 
             _state.NotifyStateChanged();
             return ActionResult.Ok;
@@ -210,6 +322,53 @@ namespace Core.Actions
             }
 
             return movers.Count == selectedUnitIds.Count ? ActionResult.Ok : ActionResult.InvalidUnitSelection;
+        }
+
+        private ActionResult ValidateProvinceEntry(ProvinceState targetProvince, IReadOnlyList<UnitInstance> movers)
+        {
+            int moverId = _state.CurrentPlayer.PlayerId;
+            bool hasMilitary = false;
+            bool hasTrader = false;
+
+            for (int i = 0; i < movers.Count; i++)
+            {
+                if (movers[i].Type == UnitType.RegularMilitary) hasMilitary = true;
+                else if (movers[i].Type == UnitType.Trader) hasTrader = true;
+            }
+
+            if (hasMilitary && !_state.CanMilitaryEnter(moverId, targetProvince.OwnerId))
+            {
+                return ActionResult.BordersClosed;
+            }
+
+            if (hasTrader
+                && targetProvince.OwnerId != ProvinceState.NeutralOwner
+                && targetProvince.OwnerId != moverId)
+            {
+                if (_state.AreAtWar(moverId, targetProvince.OwnerId))
+                {
+                    return ActionResult.AlreadyAtWar;
+                }
+
+                if (_state.HasEmbargoBetween(moverId, targetProvince.OwnerId))
+                {
+                    return ActionResult.TargetEmbargoed;
+                }
+            }
+
+            return ActionResult.Ok;
+        }
+
+        private int CountAdjacentOwnedForts(ProvinceState province, int ownerId)
+        {
+            int count = 0;
+            for (int i = 0; i < province.Neighbours.Count; i++)
+            {
+                var neighbour = _state.Provinces[province.Neighbours[i]];
+                if (neighbour.OwnerId == ownerId && neighbour.HasFort) count++;
+            }
+
+            return count;
         }
 
         private static bool Contains(IReadOnlyList<int> ids, int id)

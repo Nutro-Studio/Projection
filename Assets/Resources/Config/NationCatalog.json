@@ -1,0 +1,163 @@
+{
+  "nations": [
+    {
+      "id": "Rome",
+      "displayName": "Rome",
+      "faction": "Militants",
+      "primary": [0.74, 0.16, 0.16],
+      "secondary": [0.94, 0.78, 0.24],
+      "settlements": [
+        "Rome", "Antium", "Cumae", "Neapolis", "Ravenna", "Arretium", "Mediolanum", "Arpinum",
+        "Circei", "Setia", "Satricum", "Ardea", "Ostia", "Pompeii", "Capua", "Brundisium",
+        "Tarentum", "Syracuse", "Verona", "Bononia", "Florentia", "Pisae", "Genoa", "Aquileia",
+        "Patavium", "Beneventum", "Croton", "Rhegium", "Panormus", "Messana", "Placentia"
+      ]
+    },
+    {
+      "id": "Mongolia",
+      "displayName": "Mongolia",
+      "faction": "Militants",
+      "primary": [0.50, 0.14, 0.16],
+      "secondary": [0.90, 0.58, 0.20],
+      "settlements": [
+        "Karakorum", "Beshbalik", "Turfan", "Hsia", "Old Sarai", "New Sarai", "Tabriz", "Tiflis",
+        "Otrar", "Sanchu", "Kazan", "Almarikh", "Ulaanbaatar", "Hovd", "Darhan", "Dalandzadgad",
+        "Mandalgovi", "Choybalsan", "Erdenet", "Tsetserleg", "Baruun-Urt", "Ereen", "Bulgan",
+        "Uliastai", "Khovd", "Sukhbaatar", "Ondorkhaan", "Altai", "Moron", "Arvaikheer", "Bayankhongor"
+      ]
+    },
+    {
+      "id": "Prussia",
+      "displayName": "Prussia",
+      "faction": "Militants",
+      "primary": [0.18, 0.24, 0.36],
+      "secondary": [0.86, 0.88, 0.92],
+      "settlements": [
+        "Berlin", "Konigsberg", "Potsdam", "Danzig", "Breslau", "Stettin", "Magdeburg", "Halle",
+        "Frankfurt an der Oder", "Brandenburg", "Spandau", "Tilsit", "Memel", "Elbing", "Marienburg",
+        "Thorn", "Posen", "Kolberg", "Stralsund", "Greifswald", "Erfurt", "Munster", "Cologne",
+        "Dusseldorf", "Dortmund", "Essen", "Kiel", "Hanover", "Aachen", "Trier", "Kassel"
+      ]
+    },
+    {
+      "id": "Spain",
+      "displayName": "Spain",
+      "faction": "Zealots",
+      "primary": [0.88, 0.68, 0.12],
+      "secondary": [0.76, 0.14, 0.18],
+      "settlements": [
+        "Madrid", "Barcelona", "Seville", "Cordoba", "Toledo", "Santiago", "Murcia", "Valencia",
+        "Zaragoza", "Pamplona", "Vitoria", "Santander", "Oviedo", "Salamanca", "Cadiz", "Bilbao",
+        "Granada", "Malaga", "Valladolid", "Burgos", "Leon", "Segovia", "Avila", "Badajoz",
+        "Tarragona", "Almeria", "Cartagena", "Jaen", "Alicante", "Huelva", "Palma"
+      ]
+    },
+    {
+      "id": "Byzantium",
+      "displayName": "Byzantium",
+      "faction": "Zealots",
+      "primary": [0.50, 0.16, 0.48],
+      "secondary": [0.96, 0.86, 0.56],
+      "settlements": [
+        "Constantinople", "Adrianople", "Nicaea", "Antioch", "Varna", "Ohrid", "Nicomedia",
+        "Trebizond", "Cherson", "Sardica", "Ani", "Dyrrhachium", "Edessa", "Iconium", "Laodicea",
+        "Thessalonica", "Nis", "Smyrna", "Ephesus", "Chalcedon", "Caesarea", "Amorium", "Ancyra",
+        "Syracuse", "Ravenna", "Bari", "Mystras", "Patras", "Corinth", "Rhodes", "Heraclea"
+      ]
+    },
+    {
+      "id": "Arabia",
+      "displayName": "Arabia",
+      "faction": "Zealots",
+      "primary": [0.14, 0.52, 0.28],
+      "secondary": [0.96, 0.90, 0.70],
+      "settlements": [
+        "Mecca", "Medina", "Damascus", "Baghdad", "Najran", "Kufa", "Basra", "Khurasan",
+        "Anjar", "Fustat", "Aden", "Yamama", "Mansura", "Bukhara", "Fez", "Shiraz", "Merw",
+        "Balkh", "Mosul", "Aydab", "Bayt Ras", "Suhar", "Taif", "Hama", "Aleppo", "Jerusalem",
+        "Kairouan", "Cordoba", "Sanaa", "Muscat", "Jeddah"
+      ]
+    },
+    {
+      "id": "Venice",
+      "displayName": "Venice",
+      "faction": "Guilds",
+      "primary": [0.12, 0.54, 0.52],
+      "secondary": [0.95, 0.80, 0.30],
+      "settlements": [
+        "Venice", "Padua", "Verona", "Vicenza", "Treviso", "Brescia", "Bergamo", "Crema",
+        "Udine", "Belluno", "Rovigo", "Chioggia", "Aquileia", "Trieste", "Capodistria", "Pula",
+        "Zara", "Spalato", "Ragusa", "Cattaro", "Corfu", "Modon", "Coron", "Negroponte",
+        "Candia", "Chania", "Rethymno", "Famagusta", "Nicosia", "Tana", "Caffa"
+      ]
+    },
+    {
+      "id": "Netherlands",
+      "displayName": "Netherlands",
+      "faction": "Guilds",
+      "primary": [0.88, 0.44, 0.12],
+      "secondary": [0.18, 0.42, 0.76],
+      "settlements": [
+        "Amsterdam", "Rotterdam", "Utrecht", "Groningen", "Breda", "Nijmegen", "Haarlem",
+        "Maastricht", "Leiden", "Delft", "Dordrecht", "Den Haag", "Eindhoven", "Tilburg",
+        "Arnhem", "Enschede", "Zwolle", "Leeuwarden", "Alkmaar", "Gouda", "Middelburg",
+        "Vlissingen", "Hoorn", "Enkhuizen", "Kampen", "Deventer", "Zutphen", "Amersfoort",
+        "Den Bosch", "Bergen op Zoom", "Venlo"
+      ]
+    },
+    {
+      "id": "Portugal",
+      "displayName": "Portugal",
+      "faction": "Guilds",
+      "primary": [0.16, 0.42, 0.74],
+      "secondary": [0.94, 0.96, 0.98],
+      "settlements": [
+        "Lisbon", "Porto", "Braga", "Funchal", "Coimbra", "Ponta Delgada", "Evora", "Aveiro",
+        "Leiria", "Guarda", "Faro", "Viseu", "Braganca", "Guimaraes", "Santarem", "Setubal",
+        "Beja", "Castelo Branco", "Viana do Castelo", "Portalegre", "Lagos", "Sagres", "Silves",
+        "Tomar", "Tavira", "Elvas", "Almada", "Cascais", "Sintra", "Goa", "Macau"
+      ]
+    },
+    {
+      "id": "Celts",
+      "displayName": "Celts",
+      "faction": "Guerrillas",
+      "primary": [0.20, 0.48, 0.22],
+      "secondary": [0.76, 0.88, 0.34],
+      "settlements": [
+        "Edinburgh", "Dublin", "Cardiff", "Truro", "Nantes", "Douglas", "Glasgow", "Cork",
+        "Aberystwyth", "Penzance", "Rennes", "Ramsey", "Inverness", "Limerick", "Swansea",
+        "St Ives", "Brest", "Llandaff", "Galway", "Stirling", "Caernarfon", "Dundee",
+        "Waterford", "Carmarthen", "Belfast", "Derry", "Aberdeen", "Perth", "Kilkenny",
+        "Sligo", "Bangor"
+      ]
+    },
+    {
+      "id": "Ethiopia",
+      "displayName": "Ethiopia",
+      "faction": "Guerrillas",
+      "primary": [0.36, 0.48, 0.18],
+      "secondary": [0.92, 0.72, 0.22],
+      "settlements": [
+        "Addis Ababa", "Harar", "Adwa", "Lalibela", "Gondar", "Axum", "Dire Dawa", "Bahir Dar",
+        "Mekele", "Adama", "Awasa", "Jimma", "Jijiga", "Dessie", "Shashamane", "Bishoftu",
+        "Sodo", "Arba Minch", "Hosaena", "Haramaya", "Dilla", "Nekemte", "Debre Birhan",
+        "Asella", "Ambo", "Gambela", "Debre Markos", "Kombolcha", "Waldiya", "Ziway", "Yeha"
+      ]
+    },
+    {
+      "id": "Vietnam",
+      "displayName": "Vietnam",
+      "faction": "Guerrillas",
+      "primary": [0.16, 0.44, 0.36],
+      "secondary": [0.96, 0.44, 0.40],
+      "settlements": [
+        "Hanoi", "Hue", "Saigon", "Da Nang", "Haiphong", "Can Tho", "Nha Trang", "Vinh",
+        "Thanh Hoa", "Quy Nhon", "Nam Dinh", "Bien Hoa", "Buon Ma Thuot", "Thai Nguyen",
+        "Phan Thiet", "Ha Long", "Long Xuyen", "My Tho", "Pleiku", "Da Lat", "Rach Gia",
+        "Ca Mau", "Vung Tau", "Ninh Binh", "Hoa Lu", "Co Loa", "Phu Xuan", "Hoi An",
+        "Dong Hoi", "Bac Ninh", "Lang Son"
+      ]
+    }
+  ]
+}

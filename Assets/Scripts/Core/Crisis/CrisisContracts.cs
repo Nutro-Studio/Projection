@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Core.Combat;
+using Core.Setup;
 
 namespace Core.Crisis
 {
@@ -10,11 +11,14 @@ namespace Core.Crisis
         int Gold,
         int VictoryPoints,
         IReadOnlyList<UnitInstance> Units,
-        int ActionPoints = PlayerProfile.BaseActionPoints
+        int ActionPoints = PlayerProfile.BaseActionPoints,
+        NationId? Nation = null
     )
     {
         /// <summary>Every major board interaction costs one AP; the pool refills at the start of the turn.</summary>
         public const int BaseActionPoints = 4;
+
+        public NationId GetNationId() => Nation ?? NationCatalog.DefaultForFaction(Faction, PlayerId - 1);
     }
 
     public record CrisisShiftResult(
@@ -38,7 +42,7 @@ namespace Core.Crisis
     {
         bool CanTriggerCrisis(PlayerProfile player, int controlledProvinces);
         bool CanCapitulate(PlayerProfile player);
-        bool CanTriggerAscension(PlayerProfile player, int rebelProvinces);
+        bool CanTriggerAscension(PlayerProfile player, int rebelProvinces, int activeRebellionProvinces);
         bool CanTriggerVoluntaryShift(PlayerProfile player, FactionType targetFaction, int controlledProvinces);
         bool CheckVictory(PlayerProfile player);
 

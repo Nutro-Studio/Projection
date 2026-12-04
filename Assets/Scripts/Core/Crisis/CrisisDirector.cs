@@ -57,12 +57,14 @@ namespace Core.Crisis
         }
 
         /// <summary>
-        /// Guerrillas controlling &gt;= 5 rebel provinces may proclaim statehood.
+        /// Guerrillas with &gt;= 5 rebellion cells and &gt;= 3 active open rebellions may proclaim statehood.
         /// </summary>
-        public bool CanTriggerAscension(PlayerProfile player, int rebelProvinces)
+        public bool CanTriggerAscension(PlayerProfile player, int rebelProvinces, int activeRebellionProvinces)
         {
             if (player == null) throw new ArgumentNullException(nameof(player));
-            return player.Faction == FactionType.Guerrillas && rebelProvinces >= _config.AscensionProvinceThreshold;
+            return player.Faction == FactionType.Guerrillas
+                   && rebelProvinces >= _config.AscensionProvinceThreshold
+                   && activeRebellionProvinces >= _config.AscensionOpenRebellionThreshold;
         }
 
         public bool CanTriggerVoluntaryShift(PlayerProfile player, FactionType targetFaction, int controlledProvinces)
