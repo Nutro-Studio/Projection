@@ -1,16 +1,17 @@
-:root {
-    --cream: rgb(250, 240, 216);
-    --ink: rgb(58, 38, 22);
-}
+/*
+ * Civilization V-inspired Main Menu stylesheet.
+ * Inherits core palette, cards, and buttons from Modal.uss.
+ */
 
 .menu-root {
     flex-grow: 1;
     align-items: center;
     justify-content: center;
-    background-color: rgb(8, 18, 28);
+    background-color: rgb(8, 14, 19);
     background-image: url("../../Art/Menu/menu_background.jpg");
     -unity-background-scale-mode: scale-and-crop;
-    font-size: 16px;
+    font-size: 15px;
+    color: var(--civ-text);
 }
 
 /* Title block above the menu, in the spirit of a strategy game title screen */
@@ -22,24 +23,24 @@
 
 .menu-title {
     padding: 0;
-    font-size: 64px;
-    letter-spacing: 10px;
-    color: rgb(255, 214, 120);
-    -unity-font-definition: url("../../Art/Kenney/Fonts/KenneyFuture.ttf");
+    font-size: 62px;
+    letter-spacing: 12px;
+    -unity-font-style: bold;
+    color: var(--civ-gold-bright);
     -unity-text-align: middle-center;
     -unity-text-outline-width: 1px;
-    -unity-text-outline-color: rgb(60, 36, 10);
-    text-shadow: 0 4px 8px rgba(0, 0, 0, 0.75);
+    -unity-text-outline-color: rgb(32, 20, 6);
+    text-shadow: 0 4px 10px rgba(0, 0, 0, 0.85);
 }
 
 .menu-subtitle {
     margin-top: 6px;
     padding: 0;
-    font-size: 17px;
+    font-size: 16px;
     letter-spacing: 3px;
-    color: rgb(214, 206, 188);
+    color: var(--civ-text);
     -unity-text-align: middle-center;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
 }
 
 .main-card {
@@ -114,21 +115,23 @@
     width: 300px;
     padding-left: 22px;
     border-left-width: 1px;
-    border-color: rgba(214, 170, 82, 0.3);
+    border-color: var(--civ-gold-dim);
 }
 
 .caps-label {
     margin: 0 0 8px 0;
     padding: 0;
     font-size: 13px;
-    color: rgb(168, 180, 186);
+    color: var(--civ-text-muted);
 }
 
 .players-list {
     max-height: 300px;
     padding: 4px;
-    background-color: rgba(0, 0, 0, 0.22);
-    border-radius: 4px;
+    background-color: var(--civ-bg-inset);
+    border-width: 1px;
+    border-color: var(--civ-gold-hairline);
+    border-radius: 3px;
 }
 
 .player-row {
@@ -136,9 +139,9 @@
     align-items: center;
     padding: 4px 6px;
     margin-bottom: 4px;
-    background-color: rgba(255, 255, 255, 0.04);
+    background-color: rgba(255, 255, 255, 0.03);
     border-left-width: 3px;
-    border-color: rgba(214, 170, 82, 0.45);
+    border-color: var(--civ-gold-dim);
     border-radius: 3px;
 }
 
@@ -178,17 +181,17 @@
     margin: 0;
     padding: 0 0 2px 0;
     background-image: none;
-    background-color: rgba(112, 34, 30, 0.85);
+    background-color: var(--civ-danger);
     border-width: 1px;
-    border-color: rgba(222, 104, 88, 0.7);
-    border-radius: 4px;
+    border-color: var(--civ-danger-border);
+    border-radius: 3px;
     color: rgb(255, 236, 228);
     font-size: 18px;
     -unity-font-style: bold;
 }
 
 .player-remove-btn:hover {
-    background-color: rgb(146, 44, 38);
+    background-color: var(--civ-danger-hover);
 }
 
 .player-remove-btn:disabled {
@@ -219,10 +222,10 @@
 .seed-input > .unity-text-field__input {
     min-height: 32px;
     padding: 0 8px;
-    background-color: rgba(0, 0, 0, 0.35);
-    border-color: rgba(214, 170, 82, 0.5);
-    border-radius: 4px;
-    color: rgb(238, 232, 216);
+    background-color: var(--civ-bg-inset);
+    border-color: var(--civ-gold-dim);
+    border-radius: 3px;
+    color: var(--civ-text);
     font-size: 15px;
 }
 
@@ -234,35 +237,6 @@
 .footer-button {
     width: 48%;
     margin-top: 0;
-}
-
-/* Kenney button look, kept for anything outside a modal card */
-
-.action-button {
-    height: 42px;
-    margin: 8px 0 0 0;
-    padding: 0 10px 4px 10px;
-    border-width: 0;
-    background-color: rgba(0, 0, 0, 0);
-    background-image: url("../../Art/Kenney/UI/buttonLong_beige.png");
-    -unity-slice-left: 12;
-    -unity-slice-right: 12;
-    -unity-slice-top: 12;
-    -unity-slice-bottom: 14;
-    color: var(--ink);
-    font-size: 16px;
-}
-
-.action-button--compact {
-    height: 34px;
-    margin-top: 4px;
-    font-size: 14px;
-}
-
-.action-button:disabled {
-    background-image: url("../../Art/Kenney/UI/buttonLong_grey.png");
-    color: rgb(62, 58, 52);
-    opacity: 1;
 }
 
 /* Loading overlay */
@@ -280,7 +254,7 @@
 
 .loading-spinner {
     font-size: 40px;
-    color: rgb(255, 214, 120);
+    color: var(--civ-gold-bright);
     -unity-text-align: middle-center;
     margin-bottom: 10px;
     padding: 0;
@@ -300,16 +274,16 @@
 .loading-bar-track {
     width: 100%;
     height: 10px;
-    background-color: rgba(0, 0, 0, 0.45);
+    background-color: var(--civ-bg-inset);
     border-width: 1px;
-    border-color: rgba(214, 170, 82, 0.45);
-    border-radius: 5px;
+    border-color: var(--civ-gold-dim);
+    border-radius: 3px;
     overflow: hidden;
 }
 
 .loading-bar-fill {
     width: 0%;
     height: 100%;
-    background-color: rgb(255, 214, 120);
-    border-radius: 4px;
+    background-color: var(--civ-gold-bright);
+    border-radius: 2px;
 }

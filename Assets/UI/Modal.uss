@@ -1,42 +1,64 @@
 /*
- * Shared look for full-screen menus and modal dialogs (main menu, new game, options, diplomacy, revolution,
- * tutorial, victory): dark translucent card with a gold trim, gold display titles and dark buttons.
- * Buttons created from code inside a .modal-card pick this style up through the descendant selectors below.
+ * Shared Civilization V-inspired design system for all HUD panels, overlays, modals, and menus:
+ * deep midnight slate surfaces, brushed antique gold trim, and warm ivory typography.
  */
 
 :root {
-    --modal-bg: rgba(12, 24, 34, 0.94);
-    --modal-gold: rgb(214, 170, 82);
-    --modal-gold-bright: rgb(255, 214, 120);
-    --modal-text: rgb(238, 232, 216);
-    --modal-muted: rgb(168, 180, 186);
+    --civ-bg: rgba(14, 23, 30, 0.94);
+    --civ-bg-deep: rgba(8, 14, 19, 0.95);
+    --civ-bg-inset: rgba(7, 12, 17, 0.78);
+    --civ-surface: rgb(25, 40, 52);
+    --civ-surface-hover: rgb(38, 60, 77);
+    --civ-surface-active: rgb(17, 29, 38);
+    --civ-surface-disabled: rgba(24, 32, 38, 0.72);
+
+    --civ-gold: rgb(196, 158, 78);
+    --civ-gold-bright: rgb(238, 202, 114);
+    --civ-gold-dim: rgba(196, 158, 78, 0.34);
+    --civ-gold-hairline: rgba(196, 158, 78, 0.22);
+
+    --civ-text: rgb(238, 232, 214);
+    --civ-text-muted: rgb(164, 176, 182);
+    --civ-text-disabled: rgb(116, 126, 132);
+    --civ-ink: rgb(24, 16, 8);
+
+    --civ-primary: rgb(176, 132, 46);
+    --civ-primary-hover: rgb(208, 160, 62);
+    --civ-primary-active: rgb(142, 104, 34);
+
+    --civ-danger: rgb(116, 36, 32);
+    --civ-danger-hover: rgb(148, 46, 40);
+    --civ-danger-border: rgb(218, 102, 86);
 }
+
+/* Modal & Dialog Cards */
 
 .modal-card {
     padding: 22px 26px;
-    background-color: var(--modal-bg);
+    background-color: var(--civ-bg);
     background-image: none;
     border-width: 2px;
-    border-color: var(--modal-gold);
-    border-radius: 6px;
-    color: var(--modal-text);
+    border-color: var(--civ-gold);
+    border-radius: 4px;
+    color: var(--civ-text);
 }
 
 .modal-title {
     margin: 0 0 4px 0;
     padding: 0;
-    font-size: 26px;
+    font-size: 24px;
     letter-spacing: 2px;
-    color: var(--modal-gold-bright);
-    -unity-font-definition: url("../Art/Kenney/Fonts/KenneyFuture.ttf");
+    -unity-font-style: bold;
+    color: var(--civ-gold-bright);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .modal-subtitle {
     margin: 0 0 12px 0;
     padding: 0 0 10px 0;
     border-bottom-width: 1px;
-    border-color: rgba(214, 170, 82, 0.35);
-    color: var(--modal-muted);
+    border-color: var(--civ-gold-dim);
+    color: var(--civ-text-muted);
     font-size: 14px;
     white-space: normal;
 }
@@ -44,115 +66,168 @@
 .modal-section {
     margin: 12px 0 6px 0;
     padding: 0;
-    color: var(--modal-gold);
-    font-size: 13px;
+    color: var(--civ-gold);
+    font-size: 12px;
     -unity-font-style: bold;
-    letter-spacing: 1px;
+    letter-spacing: 1.5px;
 }
 
 .modal-text {
     margin: 0 0 6px 0;
     padding: 0;
-    color: var(--modal-text);
+    color: var(--civ-text);
     white-space: normal;
 }
 
 .modal-hint {
     margin: 8px 0;
     padding: 0;
-    color: var(--modal-muted);
-    font-size: 14px;
+    color: var(--civ-text-muted);
+    font-size: 13px;
     -unity-font-style: italic;
     white-space: normal;
 }
 
 .modal-card .card-title {
-    color: var(--modal-gold-bright);
+    color: var(--civ-gold-bright);
     letter-spacing: 2px;
 }
 
 .modal-card .card-text,
 .modal-card .section-label {
-    color: var(--modal-text);
+    color: var(--civ-text);
 }
 
 .modal-card .section-label {
-    color: var(--modal-gold);
+    color: var(--civ-gold);
     letter-spacing: 1px;
 }
 
-/* Buttons inside modal dialogs */
+/* Unified Action & Step Buttons (HUD, Modals, and Menus) */
 
-.modal-card .action-button {
+.action-button {
     height: 38px;
     margin: 6px 0 0 0;
     padding: 0 12px;
     background-image: none;
-    background-color: rgb(32, 52, 66);
+    background-color: var(--civ-surface);
     border-width: 1px;
-    border-color: rgba(214, 170, 82, 0.5);
-    border-radius: 4px;
-    color: var(--modal-text);
+    border-color: var(--civ-gold);
+    border-radius: 3px;
+    color: var(--civ-text);
     font-size: 15px;
+    -unity-text-align: middle-center;
 }
 
-.modal-card .action-button--compact {
+.action-button--compact {
     height: 32px;
+    margin-top: 5px;
     font-size: 14px;
 }
 
-.modal-card .action-button:hover {
+.action-button:hover {
     background-image: none;
-    background-color: rgb(48, 76, 94);
-    border-color: var(--modal-gold-bright);
-    color: rgb(255, 255, 255);
+    background-color: var(--civ-surface-hover);
+    border-color: var(--civ-gold-bright);
+    color: rgb(255, 252, 242);
 }
 
-.modal-card .action-button:active {
+.action-button:active {
     background-image: none;
-    background-color: rgb(22, 38, 50);
+    background-color: var(--civ-surface-active);
+    border-color: var(--civ-gold);
 }
 
-.modal-card .action-button:disabled {
+.action-button:disabled {
     background-image: none;
-    background-color: rgba(30, 40, 48, 0.7);
-    border-color: rgba(140, 140, 140, 0.25);
-    color: rgb(126, 136, 142);
+    background-color: var(--civ-surface-disabled);
+    border-color: rgba(130, 136, 140, 0.25);
+    color: var(--civ-text-disabled);
     opacity: 1;
 }
 
-.modal-card .action-button--primary {
+.action-button--primary {
     background-image: none;
-    background-color: rgb(178, 130, 42);
-    border-color: var(--modal-gold-bright);
-    color: rgb(28, 18, 8);
+    background-color: var(--civ-primary);
+    border-color: var(--civ-gold-bright);
+    color: var(--civ-ink);
     -unity-font-style: bold;
 }
 
-.modal-card .action-button--primary:hover {
+.action-button--primary:hover {
     background-image: none;
-    background-color: rgb(210, 158, 58);
-    color: rgb(20, 12, 4);
+    background-color: var(--civ-primary-hover);
+    border-color: rgb(255, 228, 150);
+    color: rgb(16, 10, 4);
 }
 
-.modal-card .action-button--danger {
+.action-button--primary:active {
     background-image: none;
-    background-color: rgb(112, 34, 30);
-    border-color: rgb(222, 104, 88);
+    background-color: var(--civ-primary-active);
+    border-color: var(--civ-gold);
+}
+
+.action-button--primary:disabled {
+    background-image: none;
+    background-color: var(--civ-surface-disabled);
+    border-color: rgba(130, 136, 140, 0.25);
+    color: var(--civ-text-disabled);
+}
+
+.action-button--danger {
+    background-image: none;
+    background-color: var(--civ-danger);
+    border-color: var(--civ-danger-border);
     color: rgb(255, 236, 228);
 }
 
-.modal-card .action-button--danger:hover {
+.action-button--danger:hover {
     background-image: none;
-    background-color: rgb(146, 44, 38);
-    border-color: rgb(255, 140, 120);
+    background-color: var(--civ-danger-hover);
+    border-color: rgb(255, 144, 124);
 }
 
-.modal-card .action-button--danger:disabled {
+.action-button--danger:disabled {
     background-image: none;
     background-color: rgba(70, 30, 28, 0.55);
     border-color: rgba(200, 100, 90, 0.25);
     color: rgb(150, 120, 116);
+}
+
+.step-button {
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0 0 2px 0;
+    background-image: none;
+    background-color: var(--civ-surface);
+    border-width: 1px;
+    border-color: var(--civ-gold);
+    border-radius: 3px;
+    color: var(--civ-text);
+    font-size: 18px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.step-button:hover {
+    background-image: none;
+    background-color: var(--civ-surface-hover);
+    border-color: var(--civ-gold-bright);
+    color: rgb(255, 252, 242);
+}
+
+.step-button:active {
+    background-image: none;
+    background-color: var(--civ-surface-active);
+}
+
+.step-button:disabled {
+    background-image: none;
+    background-color: var(--civ-surface-disabled);
+    border-color: rgba(130, 136, 140, 0.25);
+    color: var(--civ-text-disabled);
+    opacity: 1;
 }
 
 .modal-footer {
@@ -161,7 +236,7 @@
     margin-top: 16px;
     padding-top: 12px;
     border-top-width: 1px;
-    border-color: rgba(214, 170, 82, 0.35);
+    border-color: var(--civ-gold-dim);
 }
 
 .modal-footer .action-button {
