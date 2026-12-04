@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Core.AI;
 using Core.Combat;
 using Core.Crisis;
@@ -41,6 +42,10 @@ namespace Presentation.Hud
         private Label _unitListLabel;
         private VisualElement _provinceUnitList;
         private VisualElement _provinceActionsContainer;
+
+        // "Build Fort (5G)", "Hire Rome Unit (3G, 2t)", "Build Post (Free)": name, then the price in brackets.
+        private static readonly Regex PriceSuffix =
+            new(@"^(?<name>.*?)\s*\((?<price>(?<gold>\d+)G(?:,\s*(?<extra>[^)]*))?|Free)\)$");
         private VisualElement _unitPanel;
         private VisualElement _unitPanelIcon;
         private Label _unitPanelTitle;
@@ -456,6 +461,11 @@ namespace Presentation.Hud
         private void RebuildProvinceActions(int selectedProvinceId, ProvinceState province)
         {
             _provinceActionsContainer.Clear();
+            var recruit = new VisualElement();
+            var build = new VisualElement();
+            var actions = new VisualElement();
+            var trade = new VisualElement();
+            var remove = new VisualElement();
 
             var player = _session.CurrentPlayer;
             var config = _session.Config;
@@ -475,7 +485,7 @@ namespace Presentation.Hud
                                          && _session.TurnNumber > _session.Config.DiplomacyDurationTurns
                                          && !_session.HasOpenBorders(player.PlayerId, guildId);
                     AddActionButton(
-                        _provinceActionsContainer,
+                        trade,
                         HudText.EmbargoButton(guildPlayer),
                         canEmbargoNow,
                         () => _interaction.DeclareEmbargo(guildId));
@@ -485,14 +495,14 @@ namespace Presentation.Hud
             switch (player.Faction)
             {
                 case FactionType.Militants:
-                    AddActionButton(
-                        _provinceActionsContainer,
+                    AddPricedButton(
+                        build,
                         HudText.BuildFortButton(config),
                         hasAp && isOwnProvince && !province.HasFort && player.Gold >= config.FortCost,
                         _interaction.BuildFort);
 
-                    AddActionButton(
-                        _provinceActionsContainer,
+                    AddPricedButton(
+                        recruit,
                         HudText.BuyButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.UnitCost,
                         _interaction.BuyUnit);
@@ -500,20 +510,20 @@ namespace Presentation.Hud
 
                 case FactionType.Zealots:
                     bool hasOwnPresence = province.HasPresenceOwnedBy(player.PlayerId);
-                    AddActionButton(
-                        _provinceActionsContainer,
+                    AddPricedButton(
+                        recruit,
                         HudText.BuyZealotUnitButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.ZealotUnitCost,
                         _interaction.BuyUnit);
 
-                    AddActionButton(
-                        _provinceActionsContainer,
+                    AddPricedButton(
+                        recruit,
                         HudText.BuyMissionaryButton(config),
                         hasAp && isOwnProvince && player.Gold >= config.MissionaryCost,
                         _interaction.BuyMissionary);
 
-                    AddActionButton(
-                        _provinceActionsContainer,
+                    AddPricedButton(
+                        build,
                         HudText.BuildChurchButton(config),
                         hasAp
                         && province.OwnerId != ProvinceState.NeutralOwner
@@ -527,8 +537,8 @@ namespace Presentation.Hud
                     int cellCost = _session.GetRebellionCellCost(selectedProvinceId);
                     bool isNeutralProvince = province.OwnerId == ProvinceState.NeutralOwner;
                     var ownCell = province.GetRebellionCell(player.PlayerId);
-                    AddActionButton(
-                        _provinceActionsContainer,
+                    AddPricedButton(
+                        build,
                         HudText.PlaceCellButton(cellCost),
                         hasAp && _session.CanPlaceRebellionCell(selectedProvinceId, player.PlayerId) &&
                         player.Gold >= cellCost,
@@ -536,8 +546,8 @@ namespace Presentation.Hud
 
                     if (ownCell != null)
                     {
-                        AddActionButton(
-                            _provinceActionsContainer,
+                        AddPricedButton(
+                            recruit,
                             HudText.BuyButton(config),
                             hasAp && player.Gold >= config.UnitCost,
                             _interaction.BuyUnit);
@@ -545,7 +555,7 @@ namespace Presentation.Hud
                         if (!ownCell.IsOpenRebellion)
                         {
                             AddActionButton(
-                                _provinceActionsContainer,
+                                actions,
                                 HudText.InciteRebellionButton(),
                                 hasAp && !isNeutralProvince,
                                 _interaction.InciteRebellion);
@@ -558,8 +568,8 @@ namespace Presentation.Hud
                     bool hasTrader =
                         _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.Trader).Count > 0;
 
-                    AddActionButton(
-                        _provinceActionsContainer,
+                    AddPricedButton(
+                        recruit,
                         HudText.BuyTraderButton(config),
                         hasAp && (isOwnProvince || province.TradingPostOwnerId == player.PlayerId)
                               && player.Gold >= config.TraderCost
@@ -569,8 +579,8 @@ namespace Presentation.Hud
 
                     int postCost = _session.GetTradingPostBuildCost(player.PlayerId);
                     bool hasAdjacentPost = _session.HasAdjacentTradingPost(selectedProvinceId, player.PlayerId);
-                    AddActionButton(
-                        _provinceActionsContainer,
+                    AddPricedButton(
+                        build,
                         HudText.BuildTradingPostButton(postCost),
                         hasAp
                         && province.OwnerId != ProvinceState.NeutralOwner
@@ -581,8 +591,8 @@ namespace Presentation.Hud
 
                     if (isOwnProvince)
                     {
-                        AddActionButton(
-                            _provinceActionsContainer,
+                        AddPricedButton(
+                            recruit,
                             HudText.BuyGuildUnitButton(config),
                             hasAp && player.Gold >= config.GuildUnitCost,
                             _interaction.BuyUnit);
@@ -601,8 +611,8 @@ namespace Presentation.Hud
                             bool bordersAllowLevy = province.OwnerId == ProvinceState.NeutralOwner
                                                     || province.OwnerId == player.PlayerId
                                                     || _session.HasOpenBorders(player.PlayerId, province.OwnerId);
-                            AddActionButton(
-                                _provinceActionsContainer,
+                            AddPricedButton(
+                                recruit,
                                 HudText.LevyEscortButton(sourcePlayer, config),
                                 hasAp && !sourceEmbargoed && bordersAllowLevy && player.Gold >= config.DefaultLevyPrice,
                                 () => _interaction.LevyEscort(sourceId));
@@ -614,8 +624,74 @@ namespace Presentation.Hud
 
             bool hasMilitary =
                 _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary).Count > 0;
-            AddInquisitionButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitary);
-            AddCleanseButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitary);
+            AddInquisitionButtonsIfApplicable(remove, selectedProvinceId, hasAp && hasMilitary);
+            AddCleanseButtonsIfApplicable(remove, selectedProvinceId, hasAp && hasMilitary);
+
+            AddPanelSection("Recruit", recruit);
+            AddPanelSection("Build", build);
+            AddPanelSection("Actions", actions);
+            AddPanelSection("Trade", trade);
+            AddPanelSection("Remove", remove);
+        }
+
+        private void AddPanelSection(string title, VisualElement buttons)
+        {
+            if (buttons.childCount == 0) return;
+
+            var label = new Label(title.ToUpperInvariant());
+            label.AddToClassList("panel-section");
+            _provinceActionsContainer.Add(label);
+            _provinceActionsContainer.Add(buttons);
+        }
+
+        /// <summary>
+        /// Shows "Name (3G)" style labels as the action name on the left and its price on the right; a price the
+        /// treasury cannot cover is shown in red.
+        /// </summary>
+        private void AddPricedButton(VisualElement container, string label, bool enabled, Action onClick)
+        {
+            var match = PriceSuffix.Match(label);
+            if (!match.Success)
+            {
+                AddActionButton(container, label, enabled, onClick);
+                return;
+            }
+
+            var button = new Button(onClick) { focusable = false };
+            button.AddToClassList("action-button");
+            button.AddToClassList("action-button--compact");
+            button.AddToClassList("action-button--priced");
+
+            var name = new Label(match.Groups["name"].Value);
+            name.AddToClassList("action-name");
+            button.Add(name);
+
+            var price = new VisualElement();
+            price.AddToClassList("action-price");
+            var gold = match.Groups["gold"];
+            if (gold.Success)
+            {
+                var coin = new VisualElement();
+                coin.AddToClassList("icon");
+                coin.AddToClassList("action-price__coin");
+                price.Add(coin);
+
+                var extra = match.Groups["extra"];
+                var amount = new Label(extra.Success ? $"{gold.Value} · {extra.Value}" : gold.Value);
+                amount.AddToClassList("action-price__amount");
+                price.Add(amount);
+                price.EnableInClassList("action-price--short", _session.CurrentPlayer.Gold < int.Parse(gold.Value));
+            }
+            else
+            {
+                var free = new Label(match.Groups["price"].Value);
+                free.AddToClassList("action-price__amount");
+                price.Add(free);
+            }
+
+            button.Add(price);
+            button.SetEnabled(enabled);
+            container.Add(button);
         }
 
         private void RefreshUnitPanel()
@@ -862,11 +938,6 @@ namespace Presentation.Hud
 
                     break;
             }
-
-            bool hasMilitary =
-                _session.GetUnitsForPlayer(selectedProvinceId, player.PlayerId, UnitType.RegularMilitary).Count > 0;
-            AddInquisitionButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitary);
-            AddCleanseButtonsIfApplicable(selectedProvinceId, hasAp && hasMilitary);
         }
 
         private void RefreshShiftDialog()
@@ -1189,7 +1260,7 @@ namespace Presentation.Hud
             return ("Neutral", "diplomacy-status--neutral");
         }
 
-        private void AddInquisitionButtonsIfApplicable(int provinceId, bool canExecute)
+        private void AddInquisitionButtonsIfApplicable(VisualElement container, int provinceId, bool canExecute)
         {
             var targets = _session.GetInquisitionTargetIds(provinceId);
             if (!canExecute || targets.Count == 0) return;
@@ -1198,7 +1269,7 @@ namespace Presentation.Hud
             {
                 int targetId = targets[0];
                 AddActionButton(
-                    _provinceActionsContainer,
+                    container,
                     HudText.InquisitionButton(),
                     true,
                     () => _interaction.Inquisition(targetId));
@@ -1211,14 +1282,14 @@ namespace Presentation.Hud
                 var targetPlayer = _session.GetPlayer(targetId);
                 if (targetPlayer == null) continue;
                 AddActionButton(
-                    _provinceActionsContainer,
+                    container,
                     HudText.InquisitionTargetButton(targetPlayer),
                     true,
                     () => _interaction.Inquisition(targetId));
             }
         }
 
-        private void AddCleanseButtonsIfApplicable(int provinceId, bool canExecute)
+        private void AddCleanseButtonsIfApplicable(VisualElement container, int provinceId, bool canExecute)
         {
             var targets = _session.GetCleanseTargetIds(provinceId);
             if (!canExecute || targets.Count == 0) return;
@@ -1227,7 +1298,7 @@ namespace Presentation.Hud
             {
                 int targetId = targets[0];
                 AddActionButton(
-                    _provinceActionsContainer,
+                    container,
                     HudText.CleanseButton(),
                     true,
                     () => _interaction.CleanseProvince(targetId));
@@ -1240,7 +1311,7 @@ namespace Presentation.Hud
                 var targetPlayer = _session.GetPlayer(targetId);
                 if (targetPlayer == null) continue;
                 AddActionButton(
-                    _provinceActionsContainer,
+                    container,
                     HudText.CleanseTargetButton(targetPlayer),
                     true,
                     () => _interaction.CleanseProvince(targetId));

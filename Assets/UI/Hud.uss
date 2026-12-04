@@ -282,6 +282,76 @@
     font-size: 17px;
 }
 
+/* Province panel: action groups and priced buttons */
+
+.panel-section {
+    margin: 10px 0 2px 0;
+    padding: 0 0 2px 0;
+    border-bottom-width: 1px;
+    border-color: rgba(58, 38, 22, 0.25);
+    color: rgb(124, 84, 42);
+    font-size: 11px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+}
+
+.action-button--priced {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 12px;
+    padding-right: 10px;
+}
+
+.action-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.action-price {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: 8px;
+    padding: 1px 6px 1px 4px;
+    background-color: rgba(58, 38, 22, 0.12);
+    border-radius: 9px;
+}
+
+.action-price__coin {
+    width: 14px;
+    height: 14px;
+    margin-right: 3px;
+    background-image: url("../Art/Kenney/Icons/pouch.png");
+    -unity-background-image-tint-color: rgb(196, 138, 28);
+}
+
+.action-price__amount {
+    margin: 0;
+    padding: 0;
+    color: rgb(120, 76, 14);
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+
+.action-button:disabled .action-name,
+.action-button:disabled .action-price__amount {
+    color: rgb(80, 74, 66);
+}
+
+.action-button .action-price--short .action-price__amount {
+    color: rgb(178, 46, 36);
+}
+
+.action-button .action-price--short .action-price__coin {
+    -unity-background-image-tint-color: rgb(178, 46, 36);
+}
+
 .action-button--compact {
     height: 34px;
     margin-top: 5px;
