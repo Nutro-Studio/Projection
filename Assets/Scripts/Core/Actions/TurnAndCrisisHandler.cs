@@ -1142,6 +1142,10 @@ namespace Core.Actions
             return count;
         }
 
+        /// <summary>
+        /// The current non-Zealot player pays a tithe for their soldiers standing in provinces with a
+        /// Zealot church. A unit the treasury cannot cover is disbanded.
+        /// </summary>
         private void CollectChurchTithes()
         {
             var payer = _state.CurrentPlayer;
@@ -1166,8 +1170,7 @@ namespace Core.Actions
                                                && _state.CapitulatedZealots.Contains(churchOwnerId);
                     if (!isFullZealot && !isCapitulatedZealot) continue;
 
-                    int divisor = isCapitulatedZealot ? 2 : 1;
-                    paidUnitsPerChurchOwner.TryGetValue(churchOwnerId, out int unitCount);
+                    paidUnitsPerChurchOwner.TryGetValue(churchOwnerId, out int paidUnits);
 
                     var kept = new List<UnitInstance>(province.Units.Count);
                     for (int u = 0; u < province.Units.Count; u++)
@@ -1179,24 +1182,15 @@ namespace Core.Actions
                             continue;
                         }
 
-                        int prevGroups = (unitCount + 1) / 2;
-                        int nextGroups = (unitCount + 2) / 2;
-                        int due = isCapitulatedZealot
-                            ? ((nextGroups * _state.Config.ChurchTithe) / 2) - ((prevGroups * _state.Config.ChurchTithe) / 2)
-                            : (nextGroups - prevGroups) * _state.Config.ChurchTithe;
-
+                        int due = TitheForNextUnit(paidUnits, halfRate: isCapitulatedZealot);
                         if (_state.CurrentPlayer.Gold < due) continue;
 
-                        unitCount++;
-                        if (due > 0)
-                        {
-                            _state.AddGold(_state.CurrentPlayerIndex, -due);
-                            _state.AddGold(churchOwnerIndex, due);
-                        }
+                        PayTithe(churchOwnerIndex, due);
+                        paidUnits++;
                         kept.Add(unit);
                     }
 
-                    paidUnitsPerChurchOwner[churchOwnerId] = unitCount;
+                    paidUnitsPerChurchOwner[churchOwnerId] = paidUnits;
 
                     if (kept.Count != province.Units.Count)
                     {
@@ -1205,6 +1199,32 @@ namespace Core.Actions
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Gold due for one more unit when <paramref name="paidUnits"/> units have already paid
+        /// the same church owner this turn: the difference between the two running totals.
+        /// </summary>
+        private int TitheForNextUnit(int paidUnits, bool halfRate) =>
+            TitheTotal(paidUnits + 1, halfRate) - TitheTotal(paidUnits, halfRate);
+
+        /// <summary>
+        /// Full rate: <c>ChurchTithe</c> per started pair of units, i.e. ceil(units / 2) * ChurchTithe.
+        /// Half rate (church owner has capitulated): that total divided by 2 and rounded down.
+        /// Rounding is applied to the running total, not to each payment, so with ChurchTithe = 1
+        /// the half-rate totals for 1..4 units are 0, 0, 1, 1 and nothing is lost to repeated rounding.
+        /// </summary>
+        private int TitheTotal(int units, bool halfRate)
+        {
+            int fullTotal = (units + 1) / 2 * _state.Config.ChurchTithe;
+            return halfRate ? fullTotal / 2 : fullTotal;
+        }
+
+        private void PayTithe(int churchOwnerIndex, int amount)
+        {
+            if (amount <= 0) return;
+            _state.AddGold(_state.CurrentPlayerIndex, -amount);
+            _state.AddGold(churchOwnerIndex, amount);
         }
 
         private void TickLevyDurations()

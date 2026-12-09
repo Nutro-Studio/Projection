@@ -289,30 +289,9 @@ namespace Core.Simulation
             return targets;
         }
 
-        public bool CanPlaceRebellionCell(int provinceId, int playerId)
-        {
-            if (provinceId < 0 || provinceId >= _state.Provinces.Length) return false;
-            var province = _state.Provinces[provinceId];
-            if (province.OwnerId == ProvinceState.NeutralOwner) return false;
-            if (_state.GetMartialLawCooldownRemaining(provinceId) > 0) return false;
-            if (province.GetRebellionCell(playerId) != null) return false;
-
-            int cellCount = CountRebelProvinces(playerId);
-            if (cellCount >= _state.Config.AscensionProvinceThreshold) return false;
-            if (cellCount == 0) return true;
-
-            for (int i = 0; i < province.Neighbours.Count; i++)
-            {
-                int neighbourId = province.Neighbours[i];
-                if (neighbourId >= 0 && neighbourId < _state.Provinces.Length
-                    && _state.Provinces[neighbourId].GetRebellionCell(playerId) != null)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
+        public bool CanPlaceRebellionCell(int provinceId, int playerId) =>
+            provinceId >= 0 && provinceId < _state.Provinces.Length
+            && _factionActions.ValidateRebellionCellTarget(provinceId, playerId) == ActionResult.Ok;
 
         // Movement & Combat
         public ActionResult ValidateMoveOrigin(int provinceId) =>
