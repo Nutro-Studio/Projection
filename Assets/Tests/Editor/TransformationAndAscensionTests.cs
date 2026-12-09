@@ -300,6 +300,42 @@ namespace Tests.Editor
             Assert.AreEqual(p1GoldBeforeFull + 2, session.GetPlayer(1).Gold);
         }
 
+        // Half rate = floor(ceil(units / 2) * ChurchTithe / 2), rounded on the total, not per unit.
+        [TestCase(1, 0)]
+        [TestCase(2, 0)]
+        [TestCase(3, 1)]
+        [TestCase(4, 1)]
+        [TestCase(5, 1)]
+        [TestCase(7, 2)]
+        public void CapitulatedZealotChurch_HalfTithe_RoundsRunningTotalDown(int payerUnits, int expectedTithe)
+        {
+            var players = new[]
+            {
+                new PlayerProfile(1, FactionType.Zealots, 10, 20, new List<UnitInstance>()),
+                new PlayerProfile(2, FactionType.Militants, 20, 0, new List<UnitInstance>())
+            };
+            var payerArmy = new List<UnitInstance>();
+            for (int i = 0; i < payerUnits; i++)
+            {
+                payerArmy.Add(new UnitInstance(i + 1, 2, FactionType.Militants, UnitType.RegularMilitary, 1, 1));
+            }
+
+            var provinces = new[]
+            {
+                new ProvinceState(0, "Z0", false, new[] { 1 }, 1, new List<UnitInstance>(), churchOwnerId: 1),
+                new ProvinceState(1, "M0", false, new[] { 0 }, 2, payerArmy, churchOwnerId: 1)
+            };
+            var session = TestSessionFactory.Create(players, provinces, crisisEnabled: false);
+
+            Assert.AreEqual(ActionResult.Ok, session.Capitulate());
+            session.EndTurn(); // P1 -> P2
+            int churchOwnerGold = session.GetPlayer(1).Gold;
+            session.EndTurn(); // P2 pays the tithe at the end of their turn
+
+            Assert.AreEqual(churchOwnerGold + expectedTithe, session.GetPlayer(1).Gold);
+            Assert.AreEqual(payerUnits, session.Provinces[1].Units.Count);
+        }
+
         [Test]
         public void Capitulation_WithMoreThanFiveProvinces_CapsRebellionCellsAtFive_AndKeepsFormerCapital()
         {
